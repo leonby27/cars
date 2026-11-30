@@ -72,6 +72,7 @@ import { embeddedApiValue, initialApiValue } from "./boot-api.js";
 import { HOME_FAQ, HOME_FAQ_LEAD, HOME_ORDER_STEPS } from "./purchase-info.js";
 import { TRACKING_FAQ } from "./tracking-info.js";
 import { leadAttribution, stopMetrika, trackEvent, trackMetrikaGoal, trackMetrikaView } from "./analytics.js";
+import { isPartnerPath } from "./partner-model.js";
 
 // Страница аналитики — служебная, посетителям не показывается. Её код (и код её
 // таблиц) не кладём в общий файл приложения, а подгружаем отдельным файлом при
@@ -1099,7 +1100,8 @@ function ClientSeo({ path, car, landing, carPending = false }) {
     }
     // Машина ещё грузится — заголовок «Страница не найдена» ставить рано.
     if (carPending && !car) return;
-    const privatePage = ["/favorites", "/searches", "/login", "/register", "/account", "/analytics", "/partner"].includes(path) || path.startsWith("/orders/");
+    const partnerPage = isPartnerPath(path);
+    const privatePage = partnerPage || ["/favorites", "/searches", "/login", "/register", "/account", "/analytics"].includes(path) || path.startsWith("/orders/");
     const detailTitle = car?.title || (car ? carTitle(car.brand, car.model, car.year) : null);
     // Заголовок и описание страницы марки, типа двигателя или кузова лежат в её
     // описании (src/catalog-landings.js) — там же, откуда их берёт сервер, когда
@@ -1107,7 +1109,7 @@ function ClientSeo({ path, car, landing, carPending = false }) {
     const landingSeo = landing ? [isCatalogGroup(landing) ? landingSeoTitle(landing, groupStats) : landing.seoTitle, landing.seoDescription] : null;
     const [baseTitle, baseDescription] = detailTitle
       ? [carPageTitle(car), vehicleDescription(car, estimateLandedCost(car).totalUsd)]
-      : landingSeo || privateRouteSeo[path] || (path.startsWith("/orders/") ? ["Заказ автомобиля ▶ Абкарс", "Оформление и статус заказа автомобиля в личном кабинете abcars.by."] : null) || routeSeo[path] || ["Страница не найдена ▶ Абкарс", "Запрошенная страница не найдена."];
+      : landingSeo || privateRouteSeo[path] || (partnerPage ? ["Заявка ▶ Кабинет партнёра", privateRouteSeo["/partner"][1]] : null) || (path.startsWith("/orders/") ? ["Заказ автомобиля ▶ Абкарс", "Оформление и статус заказа автомобиля в личном кабинете abcars.by."] : null) || routeSeo[path] || ["Страница не найдена ▶ Абкарс", "Запрошенная страница не найдена."];
     const title = catalogPageTitle(baseTitle, listPage);
     const description = path === "/" ? homeDescription({ ...catalogFacts, brandCount: window.__boot?.catalogFacts?.brandCount }) : listPage && baseDescription ? `${baseDescription} Страница ${listPage} списка.` : baseDescription;
     const canonicalRoot = document.querySelector('link[rel="canonical"]')?.href || `${window.location.origin}${import.meta.env.BASE_URL}`;
@@ -1434,7 +1436,6 @@ function EvQuotaButton({ quotas, navigate, className = "" }) {
 }
 
 function Header({ navigate, favoritesCount, savedSearchesCount, path, user, themeMode, setThemeMode, onBack = null }) {
-  const partnerMode = path === "/partner";
   const currency = useCurrency();
   const setCurrency = useSetCurrency();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -1446,7 +1447,7 @@ function Header({ navigate, favoritesCount, savedSearchesCount, path, user, them
   const menuCloseRef = useRef(null);
   const headerRef = useRef(null);
   const mobile = useMediaQuery(NARROW_VIEWPORT);
-  const decreeMode = useHeaderDecreeMode(headerRef, mobile || partnerMode);
+  const decreeMode = useHeaderDecreeMode(headerRef, mobile);
   const accountHref = user ? "/account" : "/login";
   const openAccount = (target) => user ? navigate(target) : navigate(target, { replace:true, preserveScroll:true });
   // Остаток квоты считается по вшитым в сборку сводкам — за сессию он не меняется.
@@ -1589,7 +1590,7 @@ function Header({ navigate, favoritesCount, savedSearchesCount, path, user, them
       className={`header-menu${mobile ? " header-menu-drawer" : ""}${menuOpen ? " open" : ""}`}
       role={mobile ? "dialog" : undefined}
       aria-modal={mobile && menuOpen ? true : undefined}
-      aria-label={mobile ? (partnerMode ? "Меню партнёра" : "Меню сайта") : undefined}
+      aria-label={mobile ? "Меню сайта" : undefined}
       id="header-menu"
       aria-hidden={!menuOpen}
       inert={menuOpen ? undefined : true}
@@ -1600,7 +1601,6 @@ function Header({ navigate, favoritesCount, savedSearchesCount, path, user, them
             <X size={25} weight="bold" aria-hidden="true" />
           </button>
         </div>}
-        {!partnerMode && <>
         <div className="header-menu-settings">
           {setCurrency && <CurrencySwitch currency={currency} setCurrency={setCurrency} className="header-menu-currency" />}
         </div>
@@ -1610,21 +1610,18 @@ function Header({ navigate, favoritesCount, savedSearchesCount, path, user, them
         <nav aria-label="Основная навигация" onClick={(event) => { if (event.target.closest("a[href]")) setMenuOpen(false); }}>
           {menuOrder.map((key) => <Fragment key={key}>{menuLinks[key]}</Fragment>)}
         </nav>
-        </>}
     </div>
   );
 
   return (
-    <header className={`site-header site-header-mobile-layout${partnerMode ? " partner-header" : ""}${scrolled ? " is-scrolled" : ""}${pastCatalogBackdrop ? " past-catalog-backdrop" : ""}`}>
+    <header className={`site-header site-header-mobile-layout${scrolled ? " is-scrolled" : ""}${pastCatalogBackdrop ? " past-catalog-backdrop" : ""}`}>
       <div className="header-inner" ref={headerRef}>
         {onBack && <button type="button" className="header-menu-trigger header-back" aria-label="Назад" onClick={onBack}>
           <ArrowLeft size={24} weight="bold" aria-hidden="true" />
         </button>}
-        {partnerMode ? <span className="wordmark partner-header-title">Мой кабинет</span> : (
         <AppLink className="wordmark" href="/" navigate={navigate} onClick={playRefreshPulse} aria-label="abcars.by — на главную">
           <SiteLogo />
         </AppLink>
-        )}
         <div className="header-menu-shell" ref={menuRef}>
           <button
             type="button"
@@ -1643,7 +1640,6 @@ function Header({ navigate, favoritesCount, savedSearchesCount, path, user, them
             {menuPanel}
           </>, document.body) : menuPanel}
         </div>
-        {!partnerMode && <>
         <div className="header-actions header-left-controls">
           <EvQuotaButton quotas={quotas} navigate={navigate} />
           {decreeMode !== "menu" && <DecreePricingButton compact={decreeMode === "compact"} path={path} />}
@@ -1686,7 +1682,6 @@ function Header({ navigate, favoritesCount, savedSearchesCount, path, user, them
             <span>{user ? String(user.name || "").split(" ")[0] || "Кабинет" : "Войти"}</span>
           </button>
         </div>
-        </>}
       </div>
     </header>
   );
@@ -1765,7 +1760,7 @@ function CardSkeleton({ row }) {
 // пункта, а поисковик по ссылке доходит до раздела — фильтр в коде страницы был
 // кнопками, и до разделов марок и кузовов робот с каталога дойти не мог. `rel` —
 // «nofollow» для адресов, у которых нет своей страницы (сочетание фильтров).
-function SelectField({ label, value, options, loading = false, onChange, searchable = false, multiple = false, className = "", disabled = false, formatOption = (item) => item, optionCounts, optionIcon, optionHref, icon: Icon, mobileIcon: MobileIcon, mobileActionSheet = false, brandGrid = false }) {
+function SelectField({ label, value, options, loading = false, onChange, searchable = false, multiple = false, className = "", disabled = false, formatOption = (item) => item, optionCounts, optionIcon, optionHref, icon: Icon, mobileIcon: MobileIcon, mobileActionSheet = false, brandGrid = false, showAllOptions = false, widthSample, isOptionDisabled }) {
   // В режиме мультивыбора value — массив, а первая опция играет роль «сбросить всё».
   const allOption = multiple ? options[0] : null;
   const selectedValues = multiple ? (Array.isArray(value) ? value : value && value !== allOption ? [value] : []) : [];
@@ -1831,7 +1826,7 @@ function SelectField({ label, value, options, loading = false, onChange, searcha
   // Long lists (price steps, brands) scroll inside the menu, so the highlighted
   // option has to be pulled into view instead of leaving the list at the top.
   useEffect(() => {
-    if (!open) return;
+    if (!open || showAllOptions) return;
     const list = optionsRef.current;
     const active = list?.querySelector('[role="option"].active');
     if (!list || !active) return;
@@ -1841,7 +1836,7 @@ function SelectField({ label, value, options, loading = false, onChange, searcha
       if (item.top < bounds.top) list.scrollTop += item.top - bounds.top;
       else if (item.bottom > bounds.bottom) list.scrollTop += item.bottom - bounds.bottom;
     } else active.scrollIntoView({ block: "nearest" });
-  }, [open, activeIndex, brandGrid]);
+  }, [open, activeIndex, brandGrid, showAllOptions]);
 
   // Список привязан к краю кнопки (сортировка в выдаче — к правому) и шире её.
   // На узком экране он от этого уезжал за левый край: первые буквы пунктов
@@ -1854,6 +1849,7 @@ function SelectField({ label, value, options, loading = false, onChange, searcha
     const menu = root?.querySelector(".select-menu");
     if (!menu) return;
     menu.style.removeProperty("--select-menu-shift");
+    if (showAllOptions) delete menu.dataset.placement;
     if (!open || brandGrid) return;
     const gutter = 8;
     const left = root.getBoundingClientRect().left + menu.offsetLeft;
@@ -1863,7 +1859,15 @@ function SelectField({ label, value, options, loading = false, onChange, searcha
     const viewport = document.documentElement.clientWidth;
     const shift = left < gutter ? gutter - left : Math.min(0, viewport - gutter - right);
     if (shift) menu.style.setProperty("--select-menu-shift", `${Math.round(shift)}px`);
-  }, [open, filteredOptions.length, query, brandGrid]);
+    if (showAllOptions) {
+      const anchor = root.getBoundingClientRect();
+      const header = root.closest(".app-content")?.querySelector(".site-header");
+      const above = anchor.top - Math.max(header?.getBoundingClientRect().bottom ?? 0, 0) - gutter;
+      const below = document.documentElement.clientHeight - anchor.bottom - gutter;
+      if (below < menu.offsetHeight && above > below) menu.dataset.placement = "above";
+      if (Math.max(above, below) < menu.offsetHeight) menu.scrollIntoView({ block:"nearest", behavior:"instant" });
+    }
+  }, [open, filteredOptions.length, query, brandGrid, showAllOptions]);
 
   useLayoutEffect(() => {
     if (!open || !brandGrid) return;
@@ -1936,6 +1940,7 @@ function SelectField({ label, value, options, loading = false, onChange, searcha
   }, [open]);
 
   const choose = (item) => {
+    if (isOptionDisabled?.(item)) return;
     if (multiple) {
       if (item === allOption) {
         onChange?.([]);
@@ -1949,10 +1954,14 @@ function SelectField({ label, value, options, loading = false, onChange, searcha
   };
   const moveActive = (key) => {
     if (!filteredOptions.length) return;
-    if (key === "ArrowDown") setActiveIndex((index) => Math.min(filteredOptions.length - 1, index + 1));
-    if (key === "ArrowUp") setActiveIndex((index) => Math.max(0, index - 1));
-    if (key === "Home") setActiveIndex(0);
-    if (key === "End") setActiveIndex(filteredOptions.length - 1);
+    const direction = key === "ArrowUp" || key === "End" ? -1 : 1;
+    setActiveIndex((current) => {
+      const start = key === "Home" ? 0 : key === "End" ? filteredOptions.length - 1 : current + direction;
+      for (let index = start; index >= 0 && index < filteredOptions.length; index += direction) {
+        if (!isOptionDisabled?.(filteredOptions[index])) return index;
+      }
+      return current;
+    });
   };
   const handleKeyDown = (event) => {
     if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
@@ -1997,7 +2006,9 @@ function SelectField({ label, value, options, loading = false, onChange, searcha
       <button ref={triggerRef} type="button" className={`select-trigger${Icon ? " with-icon" : ""}${loading ? " select-data-pending" : ""}`} aria-busy={loading || undefined} aria-label={`${label}: ${triggerText}`} aria-haspopup="listbox" aria-expanded={disabled ? false : open} aria-controls={listId} disabled={disabled || loading} onClick={() => (open ? close() : setOpen(true))} onKeyDown={handleKeyDown}>
         {Icon && <Icon className="select-trigger-icon" size={20} weight="duotone" aria-hidden="true" />}
         {MobileIcon && <MobileIcon className="select-trigger-mobile-icon" size={22} weight="bold" aria-hidden="true" />}
-        <b>{triggerText}</b>
+        <b className={widthSample ? "select-trigger-sized-label" : undefined}>
+          {widthSample ? <><span>{triggerText}</span><span aria-hidden="true">{widthSample}</span></> : triggerText}
+        </b>
         <CaretDown size={16} weight="bold" />
       </button>
       {brandGrid && hasSelection && !disabled && (
@@ -2034,13 +2045,14 @@ function SelectField({ label, value, options, loading = false, onChange, searcha
               filteredOptions.map((item, index) => {
                 const optionCount = optionCounts?.get(item);
                 const chosen = isChosen(item);
-                const link = optionHref?.(item) || null;
+                const unavailable = isOptionDisabled?.(item);
+                const link = unavailable ? null : optionHref?.(item);
                 const optionProps = {
                   id: `${listId}-${index}`,
                   role: "option",
                   "aria-selected": chosen,
-                  className: `${chosen ? "selected" : ""}${index === activeIndex ? " active" : ""}`,
-                  onMouseEnter: () => setActiveIndex(index),
+                  className: `${chosen ? "selected" : ""}${!unavailable && index === activeIndex ? " active" : ""}`,
+                  onMouseEnter: unavailable ? undefined : () => setActiveIndex(index),
                 };
                 const Option = link ? "a" : "button";
                 const linkProps = link
@@ -2059,7 +2071,7 @@ function SelectField({ label, value, options, loading = false, onChange, searcha
                         choose(item);
                       },
                     }
-                  : { type: "button", onClick: () => choose(item) };
+                  : { type: "button", disabled: unavailable, onClick: () => choose(item) };
                 return (
                   <Option key={item} {...optionProps} {...linkProps}>
                     <span className="select-option-label">
@@ -2089,12 +2101,12 @@ function SelectField({ label, value, options, loading = false, onChange, searcha
       )}
       {!disabled && actionSheetMode && open && typeof document !== "undefined" && createPortal(
         <FilterSheet title={label} onClose={() => close(true)} fill={filteredOptions.length > 8}>
-          <div className="sheet-options market-select-sheet-options" id={listId} role="listbox" aria-label={label} aria-multiselectable={multiple || undefined}>
+          <div className={`sheet-options market-select-sheet-options${showAllOptions ? " select-sheet-all-options" : ""}`} id={listId} role="listbox" aria-label={label} aria-multiselectable={multiple || undefined} data-selection={showAllOptions ? value : undefined}>
             {filteredOptions.map((item) => {
               const optionCount = optionCounts?.get(item);
               const chosen = isChosen(item);
               return (
-                <button type="button" role="option" aria-selected={chosen} className={`sheet-option${chosen ? " chosen" : ""}`} key={item} onClick={() => choose(item)}>
+                <button type="button" role="option" aria-selected={chosen} className={`sheet-option${chosen ? " chosen" : ""}`} key={item} disabled={isOptionDisabled?.(item)} onClick={() => choose(item)}>
                   {optionIcon && <span className="select-option-icon" aria-hidden="true">{optionIcon(item)}</span>}
                   <span className="sheet-option-name">{formatOption(item)}</span>
                   {Number.isFinite(optionCount) && <span className="sheet-option-count">{number(optionCount)}</span>}
@@ -3280,6 +3292,11 @@ const useMediaQuery = (query) => {
 const NARROW_VIEWPORT = "(max-width: 700px)";
 
 const useNarrowViewport = () => useMediaQuery(NARROW_VIEWPORT);
+
+function PartnerSelectField(props) {
+  const mobile = useNarrowViewport();
+  return <SelectField {...props} mobileActionSheet={mobile} showAllOptions />;
+}
 
 // Фото проданной машины не показываем и не храним (решение владельца 28.09.2026):
 // вместо кадра — серый блок с плашкой, чтобы чистка могла удалять снимки сразу.
@@ -6724,10 +6741,11 @@ function moveStarlight(event) {
 export function App() {
   const [user, setUser] = useState(null);
   const { path, navigate, backToCatalog } = useRoute(user);
-  const [partnerSection, setPartnerSection] = useState("overview");
-  useEffect(() => { setPartnerSection("overview"); }, [path]);
   const [authLoading, setAuthLoading] = useState(true);
   const { authRoute, authBackgroundPath, authModalOpen, contentPath } = resolveAuthRoute(path, window.history.state?.fromPath, user, authLoading);
+  const partnerRequestId = /^\/partner\/requests\/([^/]+)$/.exec(contentPath)?.[1]?.toLowerCase();
+  const partnerSection = /^\/partner\/(settings|notifications)$/.exec(contentPath)?.[1];
+  const partnerPage = contentPath === "/partner" || Boolean(partnerRequestId || partnerSection);
   // Фон модального окна и загрузка его автомобиля используют один адрес.
   const dataPath = contentPath;
   const detailId = dataPath.startsWith("/cars/") ? dataPath.split("/")[2] : null;
@@ -6780,7 +6798,8 @@ export function App() {
     media.addEventListener("change", follow);
     return () => media.removeEventListener("change", follow);
   }, []);
-  const theme = themeMode === "system" ? systemTheme : themeMode;
+  const siteTheme = themeMode === "system" ? systemTheme : themeMode;
+  const theme = partnerPage && document.documentElement.dataset.partnerTheme === "dark" ? "dark" : siteTheme;
   const [cars, setCars] = useState(() => {
     // Карточка машины: данные уже в странице — рисуем сразу, не дожидаясь каталога.
     const bootCar = bootCarSync(targetId);
@@ -6874,7 +6893,7 @@ export function App() {
   // иначе весь визит выглядит как одна страница.
   const metrikaStarted = useRef(false);
   useEffect(() => {
-    if (path === "/analytics" || path === "/partner") {
+    if (path === "/analytics" || isPartnerPath(path)) {
       stopMetrika();
       return;
     }
@@ -6891,7 +6910,7 @@ export function App() {
   useEffect(() => {
     if (catalogUpdatedAt) window.localStorage.setItem(catalogUpdatedKey, catalogUpdatedAt);
   }, [catalogUpdatedAt]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.colorScheme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#111315" : "#ffffff");
@@ -7522,8 +7541,8 @@ export function App() {
       <ToolPage tool={findToolPage(contentPath)} navigate={navigate} />
     ) : null;
   const page =
-    contentPath === "/partner" ? (
-      <Suspense fallback={<main className="app-loader" role="status" aria-label="Загрузка кабинета"><span className="app-loader-spinner" aria-hidden="true" /></main>}><PartnerPage navigate={navigate} section={partnerSection} setSection={setPartnerSection} CountrySelect={SelectField} /></Suspense>
+    partnerPage ? (
+      <Suspense fallback={<main className="app-loader" role="status" aria-label="Загрузка кабинета"><span className="app-loader-spinner" aria-hidden="true" /></main>}><PartnerPage navigate={navigate} requestId={partnerRequestId} section={partnerSection} SelectField={PartnerSelectField} CountrySelect={SelectField} signedOutFooter={<SiteFooter navigate={navigate} />} /></Suspense>
     ) : contentPath === "/analytics" ? (
       // Пока отдельный файл страницы едет по сети, показываем пустоту: страница
       // служебная, её открывают единицы, а ожидание — доли секунды.
@@ -7586,9 +7605,9 @@ export function App() {
      <AuthContext.Provider value={{ user, backend:authBackend }}>
       <ClientSeo path={path} car={findCarByListing(cars, detailId)} carPending={Boolean(detailId) && (loading || routeLoading || awaitingTarget)} landing={findCatalogLanding(path) || modelLanding.landing || modelLanding.provisional} />
       <div className={`app-content${contentPath === "/how-it-works" ? " service-video-shell service-video-header-active service-dark-region-active" : ""}`} data-starlight-enabled={STARLIGHT_ENABLED ? "" : undefined} onPointerMove={STARLIGHT_ENABLED ? moveStarlight : undefined} onPointerLeave={STARLIGHT_ENABLED ? (event) => fadeStarlight(event.currentTarget) : undefined} aria-hidden={authModalOpen ? "true" : undefined} inert={authModalOpen ? true : undefined}>
-        <Header
+        {!partnerPage && <Header
           navigate={navigate}
-          onBack={contentPath === "/partner" ? (partnerSection !== "overview" ? () => setPartnerSection("overview") : null) : contentPath !== "/" ? () => {
+          onBack={contentPath !== "/" ? () => {
             if (window.history.length > 1 && window.history.state?.fromPath) {
               navigate(-1);
             } else if (detailId) {
@@ -7611,9 +7630,9 @@ export function App() {
             window.localStorage.setItem("abcars-theme", nextThemeMode);
             setThemeMode(nextThemeMode);
           }}
-        />
+        />}
         {page}
-        <SiteFooter navigate={navigate} />
+        {!partnerPage && <SiteFooter navigate={navigate} />}
       </div>
       {authModalOpen && (
         <AuthModal

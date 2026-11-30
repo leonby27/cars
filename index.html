@@ -25,11 +25,15 @@
 
     <script>
       (() => {
+        const root = document.documentElement;
+        root.dataset.partnerTheme = "dark";
         let savedTheme = null;
         try { savedTheme = localStorage.getItem("abcars-theme"); } catch {}
-        const theme = savedTheme === "light" || savedTheme === "dark" ? savedTheme : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-        document.documentElement.dataset.theme = theme;
-        document.documentElement.style.colorScheme = theme;
+        const siteTheme = savedTheme === "light" || savedTheme === "dark" ? savedTheme : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        const partnerRoute = /^\/partner(?:\/requests\/[^/]+)?\/*$/.test(location.pathname);
+        const theme = partnerRoute && root.dataset.partnerTheme === "dark" ? "dark" : siteTheme;
+        root.dataset.theme = theme;
+        root.style.colorScheme = theme;
         document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "#111315" : "#ffffff";
       })();
     </script>

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hashPassword } from '../server/auth.mjs';
 import { assignPartnerLead, authenticatePartner, createPartnerRegistrationRequest, createPartnerSession, markPartnerRegistrationsSeen, partnerCookie, partnerDashboard, partnerDirectory, partnerLeadSnapshot, sessionPartner, updatePartnerRequest } from '../server/partners.mjs';
-import { isPartnerPath, partnerCounts, partnerPhoneLabel, partnerRegistrationValues, partnerRequestUpdate, partnerSourceUrl } from '../src/partner-model.js';
+import { PARTNER_STATUSES, comparePartnerRequests, isPartnerPath, partnerCounts, partnerCustomerMatch, partnerPhoneLabel, partnerRegistrationValues, partnerRequestUpdate, partnerSourceUrl, partnerStatusMatches } from '../src/partner-model.js';
 import { isSkippedVisit } from '../src/analytics.js';
 import { isInternalAnalyticsPath } from '../server/analytics.mjs';
 
@@ -10,8 +10,35 @@ test('partner work statuses reject arbitrary fields and keep note bounds', () =>
  assert.deepEqual(partnerRequestUpdate({status:'in_progress',note:'  Called customer  ',partnerId:'other'}),{status:'in_progress',note:'Called customer'});
  assert.equal(partnerRequestUpdate({status:'admin',note:''}),null);
  assert.equal(partnerRequestUpdate({status:'new',note:'x'.repeat(2001)}),null);
- assert.equal(partnerRequestUpdate({status:'new'}),null);
+ assert.equal(partnerRequestUpdate({status:'new',note:null}),null);
+ assert.equal(partnerRequestUpdate(null),null);
+ assert.equal(partnerRequestUpdate({partnerId:'other'}),null);
+ assert.deepEqual(partnerRequestUpdate({note:'  Called customer  '}),{note:'Called customer'});
+ assert.deepEqual(partnerRequestUpdate({note:''}),{note:''});
+ assert.deepEqual(partnerRequestUpdate({privateNote:'  Local note  '}),{privateNote:'Local note'});
+ assert.equal(partnerRequestUpdate({privateNote:'x'.repeat(2001)}),null);
+ for (const status of Object.keys(PARTNER_STATUSES)) assert.deepEqual(partnerRequestUpdate({status}),{status});
  assert.deepEqual(partnerCounts([{status:'new'},{status:'waiting'},{status:'in_progress'},{status:'completed'},{status:'declined'}]),{new:1,active:2,completed:1});
+ assert.equal(partnerStatusMatches('waiting','in_progress'),false);
+ assert.equal(partnerStatusMatches('waiting','active'),true);
+});
+test('partner search only exposes minimal customer context for matching queries', () => {
+ const customer={name:'Alice Example',phone:'+375 (29) 123-45-67'};
+ assert.equal(partnerCustomerMatch(customer,'example'),'Клиент: Alice');
+ assert.equal(partnerCustomerMatch(customer,'291234'),'Телефон •••• 67');
+ assert.equal(partnerCustomerMatch(customer,'volvo'),'');
+ assert.equal(partnerCustomerMatch(customer,''),'');
+});
+test('partner requests sort new by assignment and other statuses by last touch', () => {
+ const requests=[
+  {id:'assigned-late',status:'paid',assignedAt:'2026-11-28T10:00:00Z'},
+  {id:'touched-late',status:'waiting',assignedAt:'2026-11-02T10:00:00Z',updatedAt:'2026-11-30T10:00:00Z'},
+  {id:'new-early',status:'contact_unavailable',assignedAt:'2026-11-01T10:00:00Z',updatedAt:'2026-11-29T10:00:00Z'},
+  {id:'new-late',status:'new',assignedAt:'2026-11-02T10:00:00Z'},
+ ];
+ assert.deepEqual(requests.sort(comparePartnerRequests).map(item=>item.id),['new-late','touched-late','new-early','assigned-late']);
+ requests[2]={...requests[2],status:'new',updatedAt:'2026-11-30T11:00:00Z'};
+ assert.deepEqual(requests.sort(comparePartnerRequests).map(item=>item.id),['new-late','new-early','touched-late','assigned-late']);
 });
 test('partner contact masks preserve unsupported numbers and source links require HTTP(S)', () => {
  assert.equal(partnerPhoneLabel('+375291234567'), '+375 (29) 123-45-67');
@@ -35,7 +62,10 @@ test('partner registration validates complete contact data and never issues acce
 });
 test('owner partner directory includes registration requests separately from assigned customer leads', async () => {
  const request={id:'application',name:'Applicant',phone:'+375291234567',createdAt:'2026-10-08T10:00:00Z'};
- const directory=await partnerDirectory({db:{query:async(sql)=>({rows:sql.includes('partner_registration_requests')?[request]:[]})}});
+ const directory=await partnerDirectory({db:{query:async(sql)=>{
+  assert.doesNotMatch(sql,/private_note|SELECT \*/);
+  return {rows:sql.includes('partner_registration_requests')?[request]:[]};
+ }}});
  assert.deepEqual(directory,{partners:[],assignments:[],registrationRequests:[request]});
 });
 test('partner passwords validate server-side without returning password material', async () => {
@@ -63,8 +93,8 @@ test('partners cannot load another partner requests or change ownership',async()
  const db={query:async(sql,params)=>{calls++; if(calls===1)return {rows:[{id:'owner-one',login:'p1',name:'First'}]};assert.match(sql,/WHERE partner_id=\$1/);assert.deepEqual(params,['owner-one']);return {rows:[]};}};
  assert.deepEqual((await partnerDashboard({headers:{cookie:'abcars_partner=token'}},{db})).requests,[]);
  calls=0;
- const updateDb={query:async(sql,params)=>{calls++;if(calls===1)return {rows:[{id:'owner-one',login:'p1',name:'First'}]};assert.match(sql,/WHERE id=\$1 AND partner_id=\$2/);assert.deepEqual(params,['task-two','owner-one','completed','done']);return {rows:[]};}};
- assert.deepEqual(await updatePartnerRequest({headers:{cookie:'abcars_partner=token'}},'task-two',{status:'completed',note:'done',partnerId:'owner-two'},{db:updateDb}),{error:'request_not_found'});
+ const updateDb={query:async(sql,params)=>{calls++;if(calls===1)return {rows:[{id:'owner-one',login:'p1',name:'First'}]};assert.match(sql,/WHERE id=\$1 AND partner_id=\$2/);assert.deepEqual(params,['task-two','owner-one',null,null,'private']);return {rows:[]};}};
+ assert.deepEqual(await updatePartnerRequest({headers:{cookie:'abcars_partner=token'}},'task-two',{privateNote:'private',partnerId:'owner-two'},{db:updateDb}),{error:'request_not_found'});
  assert.deepEqual(await partnerDashboard({headers:{}},{db:{query:()=>assert.fail('anonymous query')}}),{error:'unauthorized'});
 });
 test('manual handoff copies only selected lead facts and resets previous partner progress on reassignment',async()=>{
@@ -81,25 +111,43 @@ test('partner pages do not count as visitors and include only intended namespace
  assert.equal(isPartnerPath('/partnership'),false);
 });
 
-test('partner cards show demo label, contacts and explicit work details without loading customer app', async()=>{
+test('partner cards link to a separate page with contacts and work details', async()=>{
  const {createTestServer}=await import('./vite-test-server.mjs');
  const react=(await import('@vitejs/plugin-react')).default;
  const {createElement}=await import('react');
  const {renderToStaticMarkup}=await import('react-dom/server');
- const vite=await createTestServer({configFile:false,plugins:[react()],server:{middlewareMode:true},appType:'custom'});
+ const vite=await createTestServer({configFile:false,plugins:[react()],optimizeDeps:{noDiscovery:true},server:{middlewareMode:true},appType:'custom'});
  try {
   const {PartnerRequestCard}=await vite.ssrLoadModule('/src/partner-page.jsx');
-  const html=renderToStaticMarkup(createElement(PartnerRequestCard,{item:{id:'task-one',status:'new',demo:true,assignedAt:'2026-10-08T10:00:00Z',kind:'custom_search',customer:{name:'Demo',phone:''},car:{title:'Test car'},ownerNote:'Verify quote',note:''}}));
-  assert.match(html,/Демонстрационная заявка/);assert.match(html,/Verify quote/);assert.match(html,/Подробнее/);assert.doesNotMatch(html,/href="tel:/);
-  const assignedHtml=renderToStaticMarkup(createElement(PartnerRequestCard,{item:{id:'task-two',status:'new',demo:false,assignedAt:'2026-10-08T10:00:00Z',kind:'availability',customer:{name:'Client',phone:'+375291234567'},car:{id:'encar-123',title:'Assigned car',image:'https://ci.encar.com/carpicture/sample.jpg',sourceUrl:'https://www.encar.com/dc/dc_cardetailview.do?carid=123'},note:''}}));
+  const SelectField=({label,value,formatOption})=>createElement('button',{'aria-label':`${label}: ${formatOption(value)}`,'aria-haspopup':'listbox'});
+  const html=renderToStaticMarkup(createElement(PartnerRequestCard,{SelectField,item:{id:'task-one',status:'new',demo:true,assignedAt:'2026-10-08T10:00:00Z',kind:'custom_search',customer:{name:'Demo',phone:''},car:{title:'Test car'},ownerNote:'Verify quote',note:'Shared reply',privateNote:'Client will call tomorrow'}}));
+  assert.doesNotMatch(html,/Демонстрационная заявка|Verify quote|Shared reply|href="tel:/);
+  assert.match(html,/<\/time><span aria-hidden="true">·<\/span><span class="partner-note-preview">Client will call tomorrow/);
+  assert.match(html,/Открыть заявку: Test car/);
+  const assignedItem={id:'task-two',status:'new',demo:false,assignedAt:'2026-10-08T10:00:00Z',kind:'availability',customer:{name:'Client',phone:'+375291234567'},car:{id:'encar-123',title:'Assigned car',image:'https://ci.encar.com/carpicture/sample.jpg',sourceUrl:'https://www.encar.com/dc/dc_cardetailview.do?carid=123'},note:''};
+  const assignedHtml=renderToStaticMarkup(createElement(PartnerRequestCard,{item:assignedItem,SelectField}));
+  assert.match(assignedHtml,/<\/h3><span class="partner-new-badge">Новая заявка<\/span>/);
+  const completedHtml=renderToStaticMarkup(createElement(PartnerRequestCard,{item:{...assignedItem,status:'completed'},SelectField}));
+  assert.doesNotMatch(completedHtml,/Новая заявка/);
   assert.match(assignedHtml,/src="\/photo\/encar\/v2\/w600\/carpicture\/sample\.jpg/);
   assert.match(assignedHtml,/alt="Assigned car"/);
   assert.doesNotMatch(assignedHtml,/href="tel:|375291234567|123-45-67/);
-  assert.match(assignedHtml,/href="\/cars\/kr-123\?nocount=1"/);
-  assert.match(assignedHtml,/href="https:\/\/www.encar.com\/dc\/dc_cardetailview.do\?carid=123" target="_blank" rel="nofollow noopener noreferrer"/);
+  assert.match(assignedHtml,/href="\/partner\/requests\/task-two"[^>]+aria-label="Открыть заявку: Assigned car"/);
+  assert.doesNotMatch(assignedHtml,/Подробнее|href="\/cars\/|Объявление на/);
+  assert.match(assignedHtml,/<button[^>]+aria-label="Изменить статус заявки: Новый"[^>]+aria-haspopup="listbox"/);
+  assert.doesNotMatch(assignedHtml,/<select|Статус работы/);
   assert.doesNotMatch(assignedHtml,/Client/);
   assert.doesNotMatch(assignedHtml,/Демонстрационная заявка/);
   assert.doesNotMatch(assignedHtml,/Проверка автомобиля|Свяжитесь с клиентом и уточните задачу/);
+  const detailsHtml=renderToStaticMarkup(createElement(PartnerRequestCard,{showDetails:true,item:{...assignedItem,demo:true},SelectField}));
+  assert.doesNotMatch(detailsHtml,/Демонстрационная заявка/);
+  assert.match(detailsHtml,/<h1 tabindex="-1">Assigned car<\/h1>/);
+  assert.equal(detailsHtml.match(/href="\/cars\/kr-123\?nocount=1"/g)?.length,1);
+  assert.match(detailsHtml,/href="https:\/\/www.encar.com\/dc\/dc_cardetailview.do\?carid=123" target="_blank" rel="nofollow noopener noreferrer"/);
+  assert.match(detailsHtml,/href="tel:\+375291234567"/);
+  assert.match(detailsHtml,/Статус работы/);
+  assert.match(detailsHtml,/Внутренний комментарий/);
+  assert.doesNotMatch(detailsHtml,/Подробнее|Свернуть/);
  }finally{await vite.close();}
 });
 

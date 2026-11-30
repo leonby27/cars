@@ -36,6 +36,8 @@ const operationsOnly = new Set([
   'db/migrations/045_vehicles_updated_at_index.sql',
   'db/migrations/046_catalog_read_indexes.sql',
   'db/migrations/053_analytics_single_car_visits.sql',
+  'db/migrations/054_partner_request_statuses.sql',
+  'db/migrations/055_partner_private_note.sql',
 ]);
 export const developmentOnly = file => /^(tests|research|docs)\//.test(file)
   || /(^|\/)(AGENTS|README)[^/]*\.md$/.test(file);

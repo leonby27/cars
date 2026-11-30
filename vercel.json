@@ -35,6 +35,18 @@
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }]
     },
     {
+      "source": "/partner/requests/:id",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }]
+    },
+    {
+      "source": "/partner/settings",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }]
+    },
+    {
+      "source": "/partner/notifications",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }]
+    },
+    {
       "source": "/analytics",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }]
     }
@@ -49,6 +61,18 @@
   "rewrites": [
     {
       "source": "/partner",
+      "destination": "/partner/index.html"
+    },
+    {
+      "source": "/partner/requests/:id",
+      "destination": "/partner/index.html"
+    },
+    {
+      "source": "/partner/settings",
+      "destination": "/partner/index.html"
+    },
+    {
+      "source": "/partner/notifications",
       "destination": "/partner/index.html"
     },
     {

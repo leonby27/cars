@@ -23,7 +23,7 @@ import { analyticsCookie, clearAnalyticsCookie, confirmHumanVisit, createAnalyti
 import { getAnalyticsPlan } from "./analytics-plan.mjs";
 import { getAnalyticsLeadSources } from "./analytics.mjs";
 import { normalizeLeadAttribution } from "../src/lead-attribution.js";
-import { assignPartnerLead, authenticatePartner, createPartnerRegistrationRequest, createPartnerSession, deletePartnerSession, markPartnerRegistrationsSeen, normalizePartnerLogin, partnerCookie, partnerDashboard, partnerDirectory, provisionPartner, sessionPartner, updatePartnerRequest } from "./partners.mjs";
+import { assignPartnerLead, authenticatePartner, createPartnerRegistrationRequest, createPartnerSession, deletePartnerSession, markPartnerRegistrationsSeen, normalizePartnerLogin, partnerAccountSettings, partnerCookie, partnerDashboard, partnerDirectory, provisionPartner, sessionPartner, updatePartnerRequest } from "./partners.mjs";
 import { checkRateLimit, clientAddress } from "./rate-limit.mjs";
 import { normalizeNewsletterEmail, subscribeToNewsletter, validNewsletterEmail } from "./newsletter.mjs";
 
@@ -339,6 +339,10 @@ export async function handleApiRequest(request, response) {
     if (request.method === "GET" && url.pathname === "/api/partner/dashboard") {
       const result = await partnerDashboard(request);
       return json(response, result.error ? 401 : 200, result);
+    }
+    if (url.pathname === "/api/partner/settings" && (request.method === "GET" || request.method === "PATCH")) {
+      const result = await partnerAccountSettings(request, request.method === "PATCH" ? await readJson(request) : undefined);
+      return json(response, result.error === "unauthorized" ? 401 : result.error ? 400 : 200, result);
     }
     const partnerRequestMatch = url.pathname.match(/^\/api\/partner\/requests\/([0-9a-f-]{36})$/i);
     if (request.method === "PATCH" && partnerRequestMatch) {

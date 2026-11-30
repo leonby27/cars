@@ -8,8 +8,56 @@ const TTL = 7 * 24 * 3600;
 const tokenHash = (value) => crypto.createHash("sha256").update(value).digest("hex");
 export const normalizePartnerLogin = (value) => String(value || "").trim().toLowerCase();
 const safePartner = (row) => ({ id:row.id, login:row.login, name:row.name });
-const safeRequest = (row) => ({ id:row.id, leadKey:row.lead_key, ...row.snapshot, status:row.status, ownerNote:row.owner_note, note:row.partner_note, demo:row.demo, assignedAt:row.assigned_at, updatedAt:row.updated_at, completedAt:row.completed_at });
+const safeRequest = (row) => ({ id:row.id, leadKey:row.lead_key, ...row.snapshot, status:row.status, ownerNote:row.owner_note, note:row.partner_note, privateNote:row.private_note, demo:row.demo, assignedAt:row.assigned_at, updatedAt:row.updated_at, completedAt:row.completed_at, statusChangedAt:row.status_changed_at });
 const cookieToken = (request) => { try { return readCookie(request.headers.cookie, COOKIE); } catch { return null; } };
+
+function validPartnerLogo(value) {
+  if (value === "") return true;
+  if (typeof value !== "string" || value.length > 60_030) return false;
+  const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if (!match) return false;
+  const [, type, encoded] = match;
+  const bytes = Buffer.from(encoded, "base64");
+  if (bytes.length > 45_000 || bytes.toString("base64") !== encoded) return false;
+  if (type === "png") return bytes.subarray(0, 8).toString("hex") === "89504e470d0a1a0a";
+  if (type === "jpeg") return bytes.subarray(0, 3).toString("hex") === "ffd8ff";
+  return bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
+}
+
+function partnerSettingsPatch(values) {
+  if (!values || typeof values !== "object" || Array.isArray(values)) return null;
+  const patch = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (key === "companyName" || key === "contactName") {
+      if (typeof value !== "string" || value.trim().length > 120) return null;
+      patch[key] = value.trim();
+    } else if (key === "notifyTelegram" || key === "notifyEmail") {
+      if (typeof value !== "boolean") return null;
+      patch[key] = value;
+    } else if (key === "logo" && validPartnerLogo(value)) {
+      patch.logo = value;
+    } else {
+      return null;
+    }
+  }
+  return Object.keys(patch).length ? patch : null;
+}
+
+export async function partnerAccountSettings(request, values, { db = pool } = {}) {
+  const partner = await sessionPartner(request, { db });
+  if (!partner) return { error:"unauthorized" };
+  if (values === undefined) {
+    const { rows } = await db.query("SELECT settings FROM partner_accounts WHERE id=$1 AND active", [partner.id]);
+    return rows[0] || { error:"unauthorized" };
+  }
+  const patch = partnerSettingsPatch(values);
+  if (!patch) return { error:"invalid_settings" };
+  const { rows } = await db.query(
+    "UPDATE partner_accounts SET settings=settings || $2::jsonb,updated_at=now() WHERE id=$1 AND active RETURNING settings",
+    [partner.id, patch],
+  );
+  return rows[0] || { error:"unauthorized" };
+}
 
 export async function provisionPartner({ login, name, password }, { db = pool, replace = false } = {}) {
   login = normalizePartnerLogin(login);
@@ -63,9 +111,10 @@ export async function updatePartnerRequest(request, id, values, { db = pool } = 
   if (!partner) return { error:"unauthorized" };
   const update = partnerRequestUpdate(values);
   if (!update) return { error:"invalid_update" };
-  const { rows } = await db.query(`UPDATE partner_requests SET status=$3,partner_note=$4,updated_at=now(),
-    completed_at=CASE WHEN $3='completed' THEN coalesce(completed_at,now()) ELSE NULL END
-    WHERE id=$1 AND partner_id=$2 RETURNING *`, [id,partner.id,update.status,update.note]);
+  const { rows } = await db.query(`UPDATE partner_requests SET status=coalesce($3,status),partner_note=coalesce($4,partner_note),private_note=coalesce($5,private_note),updated_at=now(),
+    status_changed_at=CASE WHEN $3 IS NOT NULL AND $3<>status THEN now() ELSE status_changed_at END,
+    completed_at=CASE WHEN $3 IS NULL THEN completed_at WHEN $3='completed' THEN coalesce(completed_at,now()) ELSE NULL END
+    WHERE id=$1 AND partner_id=$2 RETURNING *`, [id,partner.id,update.status ?? null,update.note ?? null,update.privateNote ?? null]);
   return rows[0] ? { request:safeRequest(rows[0]) } : { error:"request_not_found" };
 }
 export function partnerLeadSnapshot(lead) {
@@ -86,7 +135,9 @@ export async function assignPartnerLead(lead, partnerId, note = "", { db = pool 
     VALUES ($1,$2,$3,$4,$5) ON CONFLICT(lead_key) DO UPDATE SET
       snapshot=EXCLUDED.snapshot,owner_note=EXCLUDED.owner_note,updated_at=now(),
       status=CASE WHEN partner_requests.partner_id=EXCLUDED.partner_id THEN partner_requests.status ELSE 'new' END,
+      status_changed_at=CASE WHEN partner_requests.partner_id=EXCLUDED.partner_id THEN partner_requests.status_changed_at ELSE now() END,
       partner_note=CASE WHEN partner_requests.partner_id=EXCLUDED.partner_id THEN partner_requests.partner_note ELSE '' END,
+      private_note=CASE WHEN partner_requests.partner_id=EXCLUDED.partner_id THEN partner_requests.private_note ELSE '' END,
       completed_at=CASE WHEN partner_requests.partner_id=EXCLUDED.partner_id THEN partner_requests.completed_at ELSE NULL END,
       assigned_at=CASE WHEN partner_requests.partner_id=EXCLUDED.partner_id THEN partner_requests.assigned_at ELSE now() END,
       partner_id=EXCLUDED.partner_id RETURNING lead_key,partner_id,status,owner_note,partner_note`,
