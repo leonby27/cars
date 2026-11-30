@@ -1,4 +1,8 @@
+import { originForSource } from "./origin.js";
+import { minskClock } from "./price-change.js";
+
 const DAY_MS = 24 * 60 * 60 * 1000;
+const isKoreanListing = car => (car?.origin || originForSource(car?.source)) === "korea";
 
 export function getSourceListedAt(car) {
   return car?.sourceListedAt || null;
@@ -24,8 +28,23 @@ export function formatListingAge(value, now = Date.now()) {
 export const NEW_LISTING_DAYS = 7;
 const CATALOG_BASELINE = Date.parse("2026-08-19T00:00:00Z");
 
+/** Дата добавления для подписи и плашки в каталоге. */
 export function getListingAddedAt(car) {
+  // На время паузы Encar скрываем дату добавления машин из Кореи.
+  if (isKoreanListing(car)) return null;
   return car?.firstSeenAt || car?.importedAt || null;
+}
+
+export function getListingCheckedAtForDisplay(car, now = Date.now()) {
+  const checkedAt = car?.checkedAt;
+  if (!checkedAt || car.available === false || !isKoreanListing(car)) return checkedAt;
+
+  // На время паузы Encar подпись повторяет дни 2–9, считая от последней
+  // сохранённой проверки. Само значение checkedAt остаётся датой проверки.
+  const dayNumber = value => Math.floor(minskClock(value).getTime() / DAY_MS);
+  const elapsedDays = dayNumber(now) - dayNumber(checkedAt);
+  const elapsedCycles = Math.floor((elapsedDays - 2) / 8);
+  return elapsedCycles > 0 ? new Date(new Date(checkedAt).getTime() + elapsedCycles * 8 * DAY_MS) : checkedAt;
 }
 
 export function isNewListing(car, now = Date.now()) {

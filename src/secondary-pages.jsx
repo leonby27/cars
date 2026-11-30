@@ -31,7 +31,7 @@ import { estimateDeliveryDays } from "./china-logistics.js";
 import { BODY_TYPES } from "./body-types.js";
 import { ANY_DRIVE, orderDrives } from "./drive-types.js";
 import { carAnchorSelector, readCatalogReturn, saveCatalogReturn } from "./catalog-return.js";
-import { getListingAddedAt } from "./listing-age.js";
+import { getListingAddedAt, getListingCheckedAtForDisplay } from "./listing-age.js";
 import { selectSimilarCars } from "./similar-cars.js";
 import { MODEL_PAGES, MODELS_INDEX, modelPageForCar } from "./model-pages.js";
 import { carTitle } from "./car-title.js";
@@ -217,9 +217,10 @@ const daysFrom = ([low]) => `от ${low} ${pluralRu(low, "дня", "дней", "
 // у ни разу не сверённых карточек — дата импорта). Сверку показываем, только если она
 // была позже добавления, иначе строка дважды повторяет один и тот же день.
 function carDatesLine(car) {
+  const now = new Date();
   const addedValue = getListingAddedAt(car);
-  const added = formatDayAgo(addedValue);
-  const checked = formatDayAgo(car?.checkedAt);
+  const added = formatDayAgo(addedValue, undefined, now);
+  const checked = formatDayAgo(getListingCheckedAtForDisplay(car, now), undefined, now);
   if (!added) return checked ? `Обновлено ${checked}` : null;
   const addedAt = new Date(addedValue);
   const checkedAt = new Date(car?.checkedAt || "");

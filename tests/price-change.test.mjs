@@ -22,6 +22,14 @@ test("a real re-pricing gives a direction and the previous landed price", () => 
   assert.ok(dearer.previousTotalUsd < cheaper.previousTotalUsd);
 });
 
+test("hides the price-change indicator for Korean listings while Encar is paused", () => {
+  const changes = { ...car, previousPriceUsd: 28900, priceChangedAt: changedAt };
+  const korean = { ...changes, source: "Encar", sourceCurrency: "KRW", sourcePrice: 38000000 };
+  assert.equal(getPriceChange(korean, now), null);
+  assert.equal(getPriceChange({ ...korean, source: undefined, origin: "korea" }, now), null);
+  assert.equal(getPriceChange({ ...changes, brand: "Hyundai" }, now)?.direction, "down");
+});
+
 test("exchange-rate noise and old changes are not shown", () => {
   assert.equal(getPriceChange({ ...car, previousPriceUsd: 27750, priceChangedAt: changedAt }, now), null);
   assert.equal(getPriceChange({ ...car, previousPriceUsd: 28900, priceChangedAt: "2026-06-01T09:00:00Z" }, now), null);

@@ -1,4 +1,5 @@
 import { estimateLandedCost, sourceCurrencyOf, sourceUsdRate } from "./pricing.js";
+import { originForSource } from "./origin.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Сколько дней стрелка держится на карточке. Дальше изменение уже не новость.
@@ -26,6 +27,8 @@ export function formatChangeDate(value) {
 // прошлой ценой машины в Китае. Поэтому переключатели валюты и квоты работают и
 // для старой цены — она пересчитывается, а не берётся замороженным числом.
 export function getPriceChange(car, now = Date.now()) {
+  // На время паузы Encar скрываем отметку о переоценке машин из Кореи.
+  if ((car?.origin || originForSource(car?.source)) === "korea") return null;
   const previousUsd = Number(car?.previousPriceUsd) || 0;
   const currentUsd = Number(car?.usdPrice) || 0;
   const changedAt = car?.priceChangedAt ? new Date(car.priceChangedAt).getTime() : NaN;

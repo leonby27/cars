@@ -477,10 +477,9 @@ const startOfDayMs = (value) => {
 // «143 дня назад» посетителю ничего не говорит, «18 августа» — говорит.
 // До какого возраста считать «давним», решает место: в датах карточки это месяц,
 // в подсказке у стрелки цены — неделя.
-function formatDayAgo(value, recentDays = 30) {
+function formatDayAgo(value, recentDays = 30, now = new Date()) {
   const at = new Date(value || "");
   if (!Number.isFinite(at.getTime())) return null;
-  const now = new Date();
   const days = Math.round((startOfDayMs(now) - startOfDayMs(at)) / 86400000);
   if (days <= 0) return "сегодня";
   if (days === 1) return "вчера";
