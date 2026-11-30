@@ -4705,7 +4705,7 @@ body.header-menu-open .detail-floating-availability {
   background: var(--panel);
   border-color: var(--focus-ring);
 }
-:root[data-theme="dark"] :where(.select-menu .select-options :is(button, a):hover:not(:disabled), .select-menu .select-options :is(button, a).active, .load-more:hover, .car-row:hover, button.customer-order-stage-heading:hover:not(:disabled)) {
+:root[data-theme="dark"] :where(.select-menu .select-options :is(button, a):is(:hover,.active):not(.selected,:disabled), .load-more:hover, .car-row:hover, button.customer-order-stage-heading:hover:not(:disabled)) {
   background: var(--surface);
 }
 /* В тёмной теме «Подгрузить ещё» отделяется от страницы фоном, обводка лишняя —
@@ -7685,8 +7685,7 @@ html[data-theme="dark"] #root .load-more {
   white-space: nowrap;
   transition: background-color 110ms ease, color 110ms ease;
 }
-.select-menu .select-options :is(button, a):hover:not(:disabled),
-.select-menu .select-options :is(button, a).active {
+.select-menu .select-options :is(button, a):is(:hover, .active):not(:where(.selected, :disabled)) {
   background: var(--surface);
 }
 .select-menu .select-options :is(button, a).selected {
@@ -13925,8 +13924,7 @@ html[data-theme="dark"] body #root .select-menu .select-options :is(button, a) {
   color: var(--ink);
   transition: background 0.12s ease, color 0.12s ease;
 }
-html[data-theme="dark"] body #root .select-menu .select-options :is(button, a):hover:not(:disabled),
-html[data-theme="dark"] body #root .select-menu .select-options :is(button, a).active {
+html[data-theme="dark"] body #root .select-menu .select-options :is(button, a):is(:hover, .active):not(:where(.selected, :disabled)) {
   background: #30363f;
   color: #fff;
 }
@@ -25500,8 +25498,7 @@ html[data-theme="dark"] .vehicle-market-advantages {
     font-weight: 600;
     background: transparent;
   }
-  #root .brand-grid-select .select-options :is(button, a):hover,
-  #root .brand-grid-select .select-options :is(button, a).active { background: var(--surface); }
+  #root .brand-grid-select .select-options :is(button, a):is(:hover, .active):not(:where(.selected, :disabled)) { background: var(--surface); }
   #root .brand-grid-select .select-options :is(button, a).selected { background: var(--accent-soft); }
   #root .brand-grid-select .select-option-label { align-items: center; gap: 10px; }
   #root .brand-grid-select .select-option-label > span:not(.select-option-icon) {

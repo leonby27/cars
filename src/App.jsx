@@ -1760,7 +1760,7 @@ function CardSkeleton({ row }) {
 // пункта, а поисковик по ссылке доходит до раздела — фильтр в коде страницы был
 // кнопками, и до разделов марок и кузовов робот с каталога дойти не мог. `rel` —
 // «nofollow» для адресов, у которых нет своей страницы (сочетание фильтров).
-function SelectField({ label, value, options, loading = false, onChange, searchable = false, multiple = false, className = "", disabled = false, formatOption = (item) => item, optionCounts, optionIcon, optionHref, icon: Icon, mobileIcon: MobileIcon, mobileActionSheet = false, brandGrid = false, showAllOptions = false, widthSample, isOptionDisabled }) {
+function SelectField({ label, value, options, loading = false, onChange, searchable = false, multiple = false, className = "", disabled = false, formatOption = (item) => item, triggerPrefix, optionCounts, optionIcon, optionHref, icon: Icon, mobileIcon: MobileIcon, mobileActionSheet = false, brandGrid = false, showAllOptions = false, widthSample, isOptionDisabled }) {
   // В режиме мультивыбора value — массив, а первая опция играет роль «сбросить всё».
   const allOption = multiple ? options[0] : null;
   const selectedValues = multiple ? (Array.isArray(value) ? value : value && value !== allOption ? [value] : []) : [];
@@ -2000,14 +2000,16 @@ function SelectField({ label, value, options, loading = false, onChange, searcha
   const triggerText = multiple
     ? (chosenInOrder.length ? `${formatOption(chosenInOrder[0])}${chosenInOrder.length > 1 ? ` +${chosenInOrder.length - 1}` : ""}` : formatOption(allOption))
     : formatOption(value);
+  const triggerLabel = triggerPrefix ? `${triggerPrefix} ${triggerText}` : triggerText;
+  const triggerContent = triggerPrefix ? <><span className="select-trigger-prefix">{triggerPrefix}</span>{" "}{triggerText}</> : triggerText;
 
   return (
     <div className={`select-field custom-select${brandGrid ? " brand-grid-select" : ""}${className ? ` ${className}` : ""}${MobileIcon ? " has-mobile-icon" : ""}${hasSelection ? " has-selection" : ""}${open ? " open" : ""}${disabled ? " disabled" : ""}`} ref={rootRef}>
-      <button ref={triggerRef} type="button" className={`select-trigger${Icon ? " with-icon" : ""}${loading ? " select-data-pending" : ""}`} aria-busy={loading || undefined} aria-label={`${label}: ${triggerText}`} aria-haspopup="listbox" aria-expanded={disabled ? false : open} aria-controls={listId} disabled={disabled || loading} onClick={() => (open ? close() : setOpen(true))} onKeyDown={handleKeyDown}>
+      <button ref={triggerRef} type="button" className={`select-trigger${Icon ? " with-icon" : ""}${loading ? " select-data-pending" : ""}`} aria-busy={loading || undefined} aria-label={`${label}: ${triggerLabel}`} aria-haspopup="listbox" aria-expanded={disabled ? false : open} aria-controls={listId} disabled={disabled || loading} onClick={() => (open ? close() : setOpen(true))} onKeyDown={handleKeyDown}>
         {Icon && <Icon className="select-trigger-icon" size={20} weight="duotone" aria-hidden="true" />}
         {MobileIcon && <MobileIcon className="select-trigger-mobile-icon" size={22} weight="bold" aria-hidden="true" />}
         <b className={widthSample ? "select-trigger-sized-label" : undefined}>
-          {widthSample ? <><span>{triggerText}</span><span aria-hidden="true">{widthSample}</span></> : triggerText}
+          {widthSample ? <><span>{triggerContent}</span><span aria-hidden="true">{widthSample}</span></> : triggerContent}
         </b>
         <CaretDown size={16} weight="bold" />
       </button>
