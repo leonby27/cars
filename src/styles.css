@@ -7626,8 +7626,7 @@ html[data-theme="dark"] #root .load-more {
     transform var(--motion-medium) var(--motion-ease),
     visibility 0s linear var(--motion-medium);
 }
-.custom-select.open .select-menu,
-.select-menu.partner-account-menu.open {
+.custom-select.open .select-menu {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;

@@ -6746,7 +6746,7 @@ export function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const { authRoute, authBackgroundPath, authModalOpen, contentPath } = resolveAuthRoute(path, window.history.state?.fromPath, user, authLoading);
   const partnerRequestId = /^\/partner\/requests\/([^/]+)$/.exec(contentPath)?.[1]?.toLowerCase();
-  const partnerSection = /^\/partner\/(settings|notifications)$/.exec(contentPath)?.[1];
+  const partnerSection = contentPath === "/partner/notifications" ? "settings" : /^\/partner\/(settings|help)$/.exec(contentPath)?.[1];
   const partnerPage = contentPath === "/partner" || Boolean(partnerRequestId || partnerSection);
   // Фон модального окна и загрузка его автомобиля используют один адрес.
   const dataPath = contentPath;
@@ -7544,7 +7544,7 @@ export function App() {
     ) : null;
   const page =
     partnerPage ? (
-      <Suspense fallback={<main className="app-loader" role="status" aria-label="Загрузка кабинета"><span className="app-loader-spinner" aria-hidden="true" /></main>}><PartnerPage navigate={navigate} requestId={partnerRequestId} section={partnerSection} SelectField={PartnerSelectField} CountrySelect={SelectField} signedOutFooter={<SiteFooter navigate={navigate} />} /></Suspense>
+      <Suspense fallback={<main className="app-loader" role="status" aria-label="Загрузка кабинета"><span className="app-loader-spinner" aria-hidden="true" /></main>}><PartnerPage navigate={navigate} requestId={partnerRequestId} section={partnerSection} SiteLogo={SiteLogo} SelectField={PartnerSelectField} CountrySelect={SelectField} signedOutFooter={<SiteFooter navigate={navigate} />} /></Suspense>
     ) : contentPath === "/analytics" ? (
       // Пока отдельный файл страницы едет по сети, показываем пустоту: страница
       // служебная, её открывают единицы, а ожидание — доли секунды.

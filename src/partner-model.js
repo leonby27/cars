@@ -9,6 +9,35 @@ export const PARTNER_STATUSES = Object.freeze({
   paid:"Оплатил",
   completed:"Завершён",
 });
+export const PARTNER_NOTIFICATION_CONTACTS = Object.freeze({
+  notifyTelegram:"notificationTelegram",
+  notifyEmail:"notificationEmail",
+});
+export function readPartnerWorkingTimes(value) {
+  const range = /^((?:[01]\d|2[0-3]):[0-5]\d|24:00)?–((?:[01]\d|2[0-3]):[0-5]\d|24:00)?$/.exec(value);
+  if (range) return [range[1] || "", range[2] || ""];
+  const times = value.match(/\b(?:(?:[01]?\d|2[0-3]):[0-5]\d|24:00)\b/g) || [];
+  const [start, end] = [0, 1].map((index) => times[index]?.padStart(5, "0") || "");
+  return times.length === 1 && /^\s*до\s/i.test(value) ? ["", start] : [start, end];
+}
+export function partnerWorkingHoursInvalid(value) {
+  const [start, end] = readPartnerWorkingTimes(value);
+  return start && end ? start >= end : Boolean(start || end);
+}
+export function normalizePartnerSettingsContact(key, value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (key === "contactPhone") {
+    const digits = trimmed.replace(/\D/g, "");
+    return trimmed.length <= 40 && /^\+?[\d ().-]+$/.test(trimmed) && digits.length >= 7 && digits.length <= 15 ? trimmed : null;
+  }
+  if (key === "notificationEmail") {
+    return trimmed.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(trimmed) ? trimmed : null;
+  }
+  const username = /^(?:@|(?:https?:\/\/)?t\.me\/)?([a-z0-9_]{1,32})\/?$/i.exec(trimmed)?.[1];
+  return username ? `@${username}` : null;
+}
 export function partnerRegistrationValues(value) {
   if (typeof value?.name !== "string" || typeof value?.phone !== "string") return null;
   const name = value.name.trim().replace(/\s+/g, " ");
@@ -16,13 +45,17 @@ export function partnerRegistrationValues(value) {
   if (!name || name.length > 100 || !/^\+(375\d{9}|7\d{10})$/.test(phone)) return null;
   return { name, phone };
 }
-export function partnerPhoneLabel(value) {
+export function readPartnerPhone(value) {
   const phone = readPhoneInput(value);
   const original = String(value || "");
   const digits = original.replace(/\D/g, "").replace(/^00/, "");
   const canonical = phone && completePhoneNumber(phone);
   const supported = canonical && [canonical, phone.national, phone.country === "BY" ? `80${phone.national}` : `8${phone.national}`].includes(digits);
-  return supported ? `${phoneCountry(phone.country).code} ${formatPhoneNational(phone)}` : original;
+  return supported ? phone : null;
+}
+export function partnerPhoneLabel(value) {
+  const phone = readPartnerPhone(value);
+  return phone ? `${phoneCountry(phone.country).code} ${formatPhoneNational(phone)}` : String(value || "");
 }
 export function partnerSourceUrl(value) {
   try {

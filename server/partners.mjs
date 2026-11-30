@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { pool } from "./site-data/db.mjs";
 import { hashPassword, verifyPassword, readCookie } from "./auth.mjs";
-import { partnerRegistrationValues, partnerRequestUpdate, partnerSourceUrl } from "../src/partner-model.js";
+import { PARTNER_NOTIFICATION_CONTACTS, normalizePartnerSettingsContact, partnerRegistrationValues, partnerRequestUpdate, partnerSourceUrl, partnerWorkingHoursInvalid } from "../src/partner-model.js";
 
 const COOKIE = "abcars_partner";
 const TTL = 7 * 24 * 3600;
@@ -28,9 +28,14 @@ function partnerSettingsPatch(values) {
   if (!values || typeof values !== "object" || Array.isArray(values)) return null;
   const patch = {};
   for (const [key, value] of Object.entries(values)) {
-    if (key === "companyName" || key === "contactName") {
+    if (key === "companyName" || key === "officeAddress" || key === "workingHours" || key === "contactName") {
       if (typeof value !== "string" || value.trim().length > 120) return null;
+      if (key === "workingHours" && partnerWorkingHoursInvalid(value.trim())) return null;
       patch[key] = value.trim();
+    } else if (key === "contactPhone" || key === "notificationEmail" || key === "notificationTelegram") {
+      const contact = normalizePartnerSettingsContact(key, value);
+      if (contact === null) return null;
+      patch[key] = contact;
     } else if (key === "notifyTelegram" || key === "notifyEmail") {
       if (typeof value !== "boolean") return null;
       patch[key] = value;
@@ -52,11 +57,18 @@ export async function partnerAccountSettings(request, values, { db = pool } = {}
   }
   const patch = partnerSettingsPatch(values);
   if (!patch) return { error:"invalid_settings" };
+  const requiredContacts = Object.entries(PARTNER_NOTIFICATION_CONTACTS)
+    .filter(([channel]) => patch[channel] === true)
+    .map(([, contact]) => contact);
+  if (requiredContacts.some((contact) => Object.hasOwn(patch, contact))) return { error:"notification_contact_required" };
   const { rows } = await db.query(
-    "UPDATE partner_accounts SET settings=settings || $2::jsonb,updated_at=now() WHERE id=$1 AND active RETURNING settings",
-    [partner.id, patch],
+    `UPDATE partner_accounts SET settings=settings || $2::jsonb,updated_at=now() WHERE id=$1 AND active
+      AND NOT EXISTS (SELECT 1 FROM unnest($3::text[]) AS required(contact)
+        WHERE coalesce(settings->>required.contact, '') = '')
+      RETURNING settings`,
+    [partner.id, patch, requiredContacts],
   );
-  return rows[0] || { error:"unauthorized" };
+  return rows[0] || { error:requiredContacts.length ? "notification_contact_required" : "unauthorized" };
 }
 
 export async function provisionPartner({ login, name, password }, { db = pool, replace = false } = {}) {

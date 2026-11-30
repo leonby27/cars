@@ -1,13 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PasswordField } from "./password-field.jsx";
+import { PhoneField } from "./phone-field.jsx";
+import { completePhoneNumber, phoneCountry, readPhoneInput } from "./phone-mask.js";
 import { PartnerRegistrationModal } from "./partner-registration-modal.jsx";
 import { analyticsNoCountHref } from "./analytics-links.js";
 import { appHref } from "./app-href.js";
-import { ArrowLeft, ArrowRight, CaretDown, CarProfile, CheckCircle, Clock, ClipboardText, CurrencyDollar, Gear, List, ListChecks, UserCircle, Warning, X } from "./icons.jsx";
+import { COMPANY } from "./company-data.js";
+import { ArrowLeft, ArrowRight, CaretDown, CarProfile, CheckCircle, Clock, ClipboardText, CurrencyDollar, DotsThreeVertical, Gear, Warning, X } from "./icons.jsx";
 import { SearchField } from "./search-field.jsx";
 import { EmptyState } from "./empty-state.jsx";
-import { PARTNER_STATUSES, comparePartnerRequests, partnerCustomerMatch, partnerPhoneLabel, partnerSourceUrl, partnerStatusMatches } from "./partner-model.js";
+import { PARTNER_NOTIFICATION_CONTACTS, PARTNER_STATUSES, comparePartnerRequests, normalizePartnerSettingsContact, partnerCustomerMatch, partnerPhoneLabel, partnerSourceUrl, partnerWorkingHoursInvalid, readPartnerPhone, readPartnerWorkingTimes } from "./partner-model.js";
 import { listingNumber } from "./listing-id.js";
 import { vehiclePhotoHref } from "./photo-source.js";
 const dateAndTime = new Intl.DateTimeFormat("ru-RU", { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" });
@@ -15,21 +18,19 @@ const calendarDate = new Intl.DateTimeFormat("ru-RU", { day:"numeric", month:"lo
 const relativeDate = new Intl.RelativeTimeFormat("ru-RU");
 const calendarDay = (date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
 const statusOptions = Object.keys(PARTNER_STATUSES);
-const filterOptions = ["all", "active", ...statusOptions];
 const statusGroupOrder = ["new", "waiting", "in_progress", "paid", "contact_unavailable", "declined", "completed"];
 const defaultCollapsedStatuses = new Set(["contact_unavailable", "declined", "completed"]);
 const compareGroupedRequests = (a, b) =>
   statusGroupOrder.indexOf(a.status) - statusGroupOrder.indexOf(b.status) || comparePartnerRequests(a, b);
 const visibleRequestRows = (list) => Array.from(list.querySelectorAll(".partner-request-group-panel:not([inert]) [data-request-id]"));
 const statusIcons = {
-  all:List, active:ListChecks, new:ClipboardText, contact_unavailable:Warning,
+  new:ClipboardText, contact_unavailable:Warning,
   in_progress:Gear, waiting:Clock, declined:X, paid:CurrencyDollar, completed:CheckCircle,
 };
 const statusIcon = (status) => {
   const Icon = statusIcons[status];
   return <Icon size={18} weight="duotone" aria-hidden="true" />;
 };
-const activeFilterLabel = "В работе или думают";
 const draftsKey = "abcars-partner-note-drafts";
 const carPath = (id) => `/cars/${encodeURIComponent(listingNumber(id))}`;
 const formatStatus = (status) => PARTNER_STATUSES[status];
@@ -104,66 +105,59 @@ function PartnerLink({ href, navigate, children, ...props }) {
   return <a href={appHref(href)} onClick={onClick} {...props}>{children}</a>;
 }
 
-function PartnerAccountMenu({ navigate, onLogout, loggingOut }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef(null);
-  const trigger = useRef(null);
-  const menuId = useId();
-  const openPage = (href) => {
-    setOpen(false);
-    navigate(href);
-  };
+const partnerNavigation = [
+  ["requests", "/partner", "Заявки"],
+  ["settings", "/partner/settings", "Настройки"],
+  ["help", "/partner/help", "Помощь"],
+];
+
+function PartnerHeaderMenu({ onLogout, loggingOut, logoutError }) {
+  const menuRef = useRef(null);
   useEffect(() => {
-    if (!open) return;
     const closeOutside = (event) => {
-      if (!root.current?.contains(event.target)) setOpen(false);
+      const menu = menuRef.current;
+      if (menu?.open && !menu.contains(event.target)) menu.open = false;
     };
     document.addEventListener("pointerdown", closeOutside);
     return () => document.removeEventListener("pointerdown", closeOutside);
-  }, [open]);
-  return <div ref={root} className="partner-account" onKeyDown={(event) => {
-    if (event.key !== "Escape" || !open) return;
+  }, []);
+  return <details ref={menuRef} className="order-car-menu partner-header-menu" onKeyDown={(event) => {
+    const menu = event.currentTarget;
+    if (event.key !== "Escape" || !menu.open) return;
     event.preventDefault();
-    setOpen(false);
-    trigger.current?.focus();
-  }} onBlur={(event) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
   }}>
-    <button ref={trigger} className="partner-account-trigger" type="button" aria-expanded={open} aria-controls={menuId} onClick={() => setOpen((current) => !current)}>
-      <UserCircle size={20} aria-hidden="true" />
-      Аккаунт <CaretDown size={14} weight="bold" aria-hidden="true" />
-    </button>
-    <div id={menuId} className={`select-menu partner-account-menu${open ? " open" : ""}`} inert={!open}>
-      <div className="select-options">
-        <PartnerLink href="/partner/settings" navigate={openPage}>Настройки аккаунта</PartnerLink>
-        <PartnerLink href="/partner/notifications" navigate={openPage}>Уведомления</PartnerLink>
-        <button type="button" disabled={loggingOut} onClick={onLogout}>Выйти</button>
-      </div>
+    <summary aria-label="Меню аккаунта"><DotsThreeVertical size={22} weight="bold" aria-hidden="true" /></summary>
+    <div>
+      <button type="button" onClick={onLogout} disabled={loggingOut}>{loggingOut ? "Выходим…" : "Выйти из аккаунта"}</button>
+      {logoutError && <p className="partner-error" role="alert">{logoutError}</p>}
     </div>
-  </div>;
+  </details>;
 }
 
-export function PartnerPage({ navigate, requestId, section, SelectField, CountrySelect, signedOutFooter }) {
+export function PartnerPage({ navigate, requestId, section, SiteLogo, SelectField, CountrySelect, signedOutFooter }) {
   const previewEmpty = import.meta.env.DEV && new URLSearchParams(window.location.search).has("preview-empty");
   const [partner, setPartner] = useState(null);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all");
   const [drafts, setDrafts] = useState({});
   const [statusNotice, setStatusNotice] = useState(null);
   const [pendingUpdates, setPendingUpdates] = useState({});
   const updating = useRef(new Set());
   const controller = useRef(null);
   const sessionVersion = useRef(0);
+  const settingsWrites = useRef(Promise.resolve());
   const mainRef = useRef(null);
   const previousPage = useRef(null);
   const clearSession = useCallback(() => {
     sessionVersion.current += 1;
-    setPartner(null); setRequests([]); setQuery(""); setFilter("all");
-    setDrafts({}); setStatusNotice(null);
+    setPartner(null); setRequests([]); setQuery("");
+    setDrafts({}); setStatusNotice(null); setLogoutError("");
     previousPage.current = null;
     try { sessionStorage.removeItem(draftsKey); } catch {}
   }, []);
@@ -205,9 +199,13 @@ export function PartnerPage({ navigate, requestId, section, SelectField, Country
     (cardLink || heading)?.focus({ preventScroll:true });
   }, [requestId, section, partner, loading]);
   const logout = async () => {
-    setLoggingOut(true); setError("");
-    try { await api("/api/partner/logout", { method:"POST" }); clearSession(); }
-    catch (error) { setError(error.message); }
+    setLoggingOut(true); setLogoutError("");
+    try {
+      await settingsWrites.current;
+      await api("/api/partner/logout", { method:"POST" });
+      clearSession();
+    }
+    catch (error) { setLogoutError(error.message); }
     finally { setLoggingOut(false); }
   };
   const saveRequest = async (id, values, beforeStatusUpdate) => {
@@ -260,145 +258,299 @@ export function PartnerPage({ navigate, requestId, section, SelectField, Country
     }
   };
   const updateQuery = (value) => { setQuery(value); setStatusNotice(null); };
-  const updateFilter = (value) => { setFilter(value); setStatusNotice(null); };
+  const activeSection = section || "requests";
   return <>
     <header className="site-header partner-header">
       <div className="header-inner">
-        <span className="partner-header-title">Кабинет партнёра</span>
-        {partner && <PartnerAccountMenu navigate={navigate} onLogout={logout} loggingOut={loggingOut} />}
+        <div className="partner-header-brand">
+          <PartnerLink className="wordmark" href="/partner" navigate={navigate} aria-label="ABCars — к заявкам"><SiteLogo /></PartnerLink>
+          <span className="partner-header-badge">Партнёр</span>
+        </div>
+        {partner ? <>
+          <nav className="partner-header-nav" aria-label="Кабинет партнёра">
+            {partnerNavigation.map(([key, href, label]) => (
+              <PartnerLink key={key} href={href} navigate={navigate} aria-current={activeSection === key ? (requestId ? "location" : "page") : undefined}>{label}</PartnerLink>
+            ))}
+          </nav>
+          <PartnerHeaderMenu onLogout={logout} loggingOut={loggingOut} logoutError={logoutError} />
+        </> : <span className="partner-header-title">Кабинет партнёра</span>}
       </div>
     </header>
-    {partner ? <PartnerClock>{section ? (
-      <PartnerSettingsPage key={section} section={section} mainRef={mainRef} navigate={navigate} onUnauthorized={clearSession} />
+    {partner ? <PartnerClock>{section === "settings" ? (
+      <PartnerSettingsPage mainRef={mainRef} onUnauthorized={clearSession} settingsWrites={settingsWrites} sessionVersion={sessionVersion} SelectField={CountrySelect} />
+    ) : section === "help" ? (
+      <PartnerHelpPage mainRef={mainRef} />
     ) : requestId ? (
       <PartnerRequestPage mainRef={mainRef} item={requests.find((item) => item.id === requestId)} loading={loading} error={error} navigate={navigate} SelectField={SelectField} onSave={saveRequest} pendingUpdates={pendingUpdates} statusNotice={statusNotice} draft={drafts[requestId]} onDraftChange={(note) => setDrafts((current) => ({ ...current, [requestId]:note }))} />
     ) : (
-      <PartnerDashboard mainRef={mainRef} requests={previewEmpty ? [] : requests} loading={loading} error={error} navigate={navigate} SelectField={SelectField} query={query} setQuery={updateQuery} filter={filter} setFilter={updateFilter} onSave={saveRequest} pendingUpdates={pendingUpdates} statusNotice={statusNotice} />
+      <PartnerDashboard mainRef={mainRef} requests={previewEmpty ? [] : requests} loading={loading} error={error} navigate={navigate} SelectField={SelectField} query={query} setQuery={updateQuery} onSave={saveRequest} pendingUpdates={pendingUpdates} statusNotice={statusNotice} />
     )}</PartnerClock>
       : loading ? <main className="partner-loading" role="status" aria-label="Загрузка кабинета"><span className="app-loader-spinner" aria-hidden="true" /></main>
       : <><PartnerLogin onLogin={refresh} error={error} onRetry={refresh} CountrySelect={CountrySelect} />{signedOutFooter}</>}
   </>;
 }
 
-const profileFields = [["companyName", "Название компании"], ["contactName", "Контактное лицо"]];
-const notificationChannels = [["notifyTelegram", "Уведомления в Telegram"], ["notifyEmail", "Уведомления на email"]];
+const profileFields = [
+  ["companyName", "Название компании"],
+  ["officeAddress", "Адрес офиса"],
+  ["workingHours", "Время работы"],
+  ["contactName", "Контактное лицо"],
+];
+const emptyTime = "unset";
+const workingTimeOptions = [emptyTime, ...Array.from({ length:48 }, (_, index) =>
+  `${String(Math.floor(index / 2)).padStart(2, "0")}:${index % 2 ? "30" : "00"}`), "24:00"];
 
-async function readPartnerLogo(file) {
-  if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 5_000_000) {
-    throw new Error("Выберите PNG, JPEG или WebP размером до 5 МБ.");
-  }
-  const image = await createImageBitmap(file);
-  try {
-    const canvas = document.createElement("canvas");
-    const scale = Math.min(1, 192 / Math.max(image.width, image.height));
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
-    const logo = canvas.toDataURL("image/webp", .8);
-    if (logo.length > 60_030) throw new Error("Не удалось уменьшить логотип. Выберите изображение меньшего размера.");
-    return logo;
-  } finally {
-    image.close();
-  }
+function PartnerWorkingHours({ value, onChange, SelectField, disabled }) {
+  const labelId = useId();
+  const times = readPartnerWorkingTimes(value).map((time) => time || emptyTime);
+  return <div className="partner-working-hours" role="group" aria-labelledby={labelId}>
+    <span id={labelId}>Время работы</span>
+    <div className="partner-working-hours-controls">
+      {["С", "До"].map((label, index) => {
+        const selected = times[index];
+        const opposite = times[1 - index];
+        const options = workingTimeOptions.includes(selected) ? workingTimeOptions : [emptyTime, ...[...workingTimeOptions.slice(1), selected].sort()];
+        return <SelectField key={label} className="partner-settings-time-select" label={`Время работы ${label.toLowerCase()}`} value={selected}
+            options={options} disabled={disabled}
+            formatOption={(time) => time === emptyTime ? "Не указано" : time}
+            triggerPrefix={selected === emptyTime ? undefined : label}
+            isOptionDisabled={(time) => time !== emptyTime && (index === 0
+              ? time >= (opposite === emptyTime ? "24:00" : opposite)
+              : time <= (opposite === emptyTime ? "00:00" : opposite))}
+            onChange={(time) => {
+              const next = times.map((current, slot) => (slot === index ? time : current));
+              onChange(next.every((current) => current === emptyTime) ? "" : next.map((current) => current === emptyTime ? "" : current).join("–"));
+            }} />;
+      })}
+    </div>
+    {value && times.every((time) => time === emptyTime) && <span className="partner-working-hours-legacy">{value}</span>}
+  </div>;
 }
+const contactFields = ["contactPhone", "notificationEmail", "notificationTelegram"];
+const contactFieldErrors = {
+  contactPhone:"Проверьте номер телефона.",
+  notificationEmail:"Проверьте адрес email.",
+};
+const settingsFieldKeys = [...profileFields.map(([key]) => key), ...contactFields];
+const notificationChannels = [
+  {
+    key:"notifyTelegram",
+    title:"Получать уведомления в Telegram",
+    description:"Новые заявки будут приходить прямо в Telegram, чтобы вы могли быстрее ответить клиентам.",
+    image:"/social/contact-telegram-256.png",
+  },
+  {
+    key:"notifyEmail",
+    title:"Получать уведомления на email",
+    description:"Получайте новые заявки на почту и возвращайтесь к ним, когда удобно.",
+    image:"/social/contact-mail-256.png",
+  },
+];
 
-function PartnerSettingsPage({ section, mainRef, navigate, onUnauthorized }) {
-  const notifications = section === "notifications";
+function PartnerSettingsPage({ mainRef, onUnauthorized, settingsWrites, sessionVersion, SelectField }) {
   const [saved, setSaved] = useState(null);
   const [draft, setDraft] = useState(null);
+  const [maskedPhone, setMaskedPhone] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
-  const [readingLogo, setReadingLogo] = useState(false);
+  const [saveState, setSaveState] = useState("idle");
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const settingsSession = useRef(sessionVersion.current);
+  const notificationInputs = useRef({});
+  const contactAnimations = useRef([]);
+  const telegramCaret = useRef(null);
+  const savingData = saveState === "saving";
+  useLayoutEffect(() => {
+    const caret = telegramCaret.current;
+    telegramCaret.current = null;
+    const input = notificationInputs.current.notificationTelegram;
+    if (caret !== null && document.activeElement === input) input.setSelectionRange(caret, caret);
+  }, [draft]);
+  useEffect(() => {
+    if (saveState !== "saved") return;
+    const timeout = setTimeout(() => setSaveState("idle"), 1500);
+    return () => clearTimeout(timeout);
+  }, [saveState]);
   useEffect(() => {
     const controller = new AbortController();
-    api("/api/partner/settings", { signal:controller.signal }).then(({ settings }) => {
+    settingsWrites.current.then(() => api("/api/partner/settings", { signal:controller.signal })).then(({ settings }) => {
       if (controller.signal.aborted) return;
       setSaved(settings);
       setDraft(settings);
+      setMaskedPhone(settings.contactPhone ? readPartnerPhone(settings.contactPhone) : readPhoneInput(""));
     }).catch((failure) => {
       if (controller.signal.aborted) return;
       if (failure.status === 401) onUnauthorized();
       else setError("Не удалось загрузить настройки.");
     });
     return () => controller.abort();
-  }, [loadAttempt, onUnauthorized]);
-  const edit = (key, value) => {
-    setDraft((current) => ({ ...current, [key]:value }));
-    setNotice("");
-  };
-  const save = async (values) => {
-    setPending(true);
-    setError("");
-    setNotice("");
-    try {
-      const { settings } = await api("/api/partner/settings", {
+  }, [loadAttempt, onUnauthorized, settingsWrites]);
+  const save = (values) => {
+    const request = settingsWrites.current.then(() => {
+      if (settingsSession.current !== sessionVersion.current) return null;
+      return api("/api/partner/settings", {
         method:"PATCH",
+        keepalive:true,
         headers:{ "content-type":"application/json" },
         body:JSON.stringify(values),
       });
-      setSaved(settings);
-      setDraft(settings);
+    }).then((result) => {
+      if (!result || settingsSession.current !== sessionVersion.current) return false;
+      const updates = Object.fromEntries(Object.keys(values).map((key) => [key, result.settings[key]]));
+      setSaved((current) => ({ ...current, ...updates }));
       setNotice("Настройки сохранены");
-    } catch (failure) {
-      if (failure.status === 401) onUnauthorized();
-      else setError(failure.message);
-    } finally {
-      setPending(false);
-    }
+      return true;
+    }).catch((failure) => {
+      if (settingsSession.current === sessionVersion.current) {
+        if (failure.status === 401) onUnauthorized();
+        else setError(failure.message);
+      }
+      return false;
+    });
+    settingsWrites.current = request;
+    return request;
   };
-  const chooseLogo = async (event) => {
-    const file = event.target.files[0];
-    event.target.value = "";
-    if (!file) return;
-    setReadingLogo(true);
+  const normalizeField = (key, value) => {
+    if (key === "workingHours" && partnerWorkingHoursInvalid(value.trim())) return null;
+    if (key === "contactPhone" && maskedPhone && value) {
+      const parsed = readPhoneInput(value, maskedPhone.country);
+      const complete = parsed && completePhoneNumber(parsed);
+      return complete ? `+${complete}` : null;
+    }
+    return contactFields.includes(key) ? normalizePartnerSettingsContact(key, value) : value.trim();
+  };
+  const edit = (key, value) => {
+    setDraft((current) => ({ ...current, [key]:value }));
+    setSaveState((current) => current === "saved" ? "idle" : current);
+    setNotice("");
     setError("");
-    try {
-      edit("logo", await readPartnerLogo(file));
-    } catch (failure) {
-      setError(failure instanceof DOMException ? "Не удалось открыть изображение." : failure.message);
-    } finally {
-      setReadingLogo(false);
-    }
   };
-  const profilePatch = draft && Object.fromEntries(["companyName", "contactName", "logo"]
-    .filter((field) => (draft[field] ?? "") !== (saved[field] ?? ""))
-    .map((field) => [field, draft[field]]));
+  const editTelegram = (event) => {
+    const input = event.currentTarget;
+    const value = input.value.trimStart();
+    const link = /^@?(?:https?:\/\/)?t\.me\//i.test(value)
+      ? normalizeField("notificationTelegram", value.replace(/^@/, "")) : null;
+    const formatted = link || (!value || value.startsWith("@") ? value : `@${value}`);
+    if (!link && formatted !== input.value && input.selectionStart !== null) {
+      telegramCaret.current = Math.max(0, input.selectionStart + formatted.length - input.value.length);
+    }
+    edit("notificationTelegram", formatted);
+  };
+  const finishEdit = (key, value) => {
+    const errorMessage = contactFieldErrors[key];
+    if (errorMessage && normalizeField(key, value) === null) setError(errorMessage);
+  };
+  const fieldProps = (key) => ({
+    value:draft[key] ?? "",
+    onChange:(event) => edit(key, event.target.value),
+    onBlur:(event) => finishEdit(key, event.target.value),
+  });
+  const toggleNotification = async (key, checked) => {
+    const contactKey = PARTNER_NOTIFICATION_CONTACTS[key];
+    const contact = normalizeField(contactKey, draft[contactKey] ?? "");
+    if (checked && (!contact || contact !== normalizeField(contactKey, saved[contactKey] ?? ""))) {
+      const input = notificationInputs.current[contactKey];
+      setNotice(key === "notifyEmail" ? "Сначала укажите и сохраните email." : "Сначала укажите и сохраните Telegram.");
+      if (!input) return;
+      input.focus({ preventScroll:true });
+      input.scrollIntoView({ block:"nearest", behavior:"instant" });
+      contactAnimations.current.forEach((animation) => animation.cancel());
+      const backgroundColor = getComputedStyle(input).backgroundColor;
+      contactAnimations.current = [input.animate([
+        { backgroundColor }, { backgroundColor:"color-mix(in srgb, var(--accent) 17%, var(--filter-field-bg))", offset:.2 },
+        { backgroundColor },
+      ], { duration:800, easing:"ease-out" })];
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        contactAnimations.current.push(input.animate(
+          [0, -4, 4, -3, 2, 0].map((offset) => ({ transform:`translateX(${offset}px)` })),
+          { duration:320, easing:"ease-out" },
+        ));
+      }
+      return;
+    }
+    setPending(true);
+    setError("");
+    setNotice("");
+    await save({ [key]:checked });
+    setPending(false);
+  };
+  const fields = draft && settingsFieldKeys.map((key) => [key, normalizeField(key, draft[key] ?? "")]);
+  const [workingFrom, workingUntil] = readPartnerWorkingTimes(draft?.workingHours ?? "");
+  const changedFields = fields?.filter(([key, value]) => value !== normalizeField(key, saved[key] ?? ""));
+  const canSaveData = workingFrom && workingUntil && fields.every(([, value]) => value !== null) && changedFields.length > 0;
+  const saveLabel = savingData ? "Сохраняем…" : saveState === "saved" ? "Сохранено" : "Сохранить данные";
+  const saveData = async () => {
+    if (saveState !== "idle" || !canSaveData) return;
+    setSaveState("saving");
+    setError("");
+    setNotice("");
+    const success = await save(Object.fromEntries(changedFields));
+    setSaveState(success ? "saved" : "idle");
+  };
 
   return <main ref={mainRef} className="partner-page page-width" aria-busy={!draft && !error}>
-    <PartnerLink className="partner-back-link" href="/partner" navigate={navigate}><ArrowLeft size={16} aria-hidden="true" />К заявкам</PartnerLink>
-    <h1 className="partner-page-title" tabIndex={-1}>{notifications ? "Уведомления" : "Настройки аккаунта"}</h1>
+    <h1 className="visually-hidden" tabIndex={-1}>Настройки аккаунта</h1>
     {error && <p className="partner-error" role="alert">{error}</p>}
     {!draft && (error
       ? <button type="button" className="secondary" onClick={() => { setError(""); setLoadAttempt((attempt) => attempt + 1); }}>Повторить</button>
       : <span className="app-loader-spinner" role="status" aria-label="Загрузка настроек" />)}
-    {draft && (notifications ? (
-      <div className="partner-settings-panel partner-notifications">
-        {notificationChannels.map(([key, label]) => (
-          <label className="quick-view-toggle partner-notification-toggle" key={key}>
-            <span>{label}</span>
-            <input type="checkbox" role="switch" checked={Boolean(draft[key])} disabled={pending} onChange={(event) => save({ [key]:event.target.checked })} />
-            <span className="quick-view-toggle-track" aria-hidden="true"><i /></span>
-          </label>
-        ))}
-      </div>
-    ) : (
-      <form className="partner-settings-panel" onSubmit={(event) => { event.preventDefault(); if (Object.keys(profilePatch).length) save(profilePatch); }}>
-        <fieldset disabled={pending || readingLogo}>
-          <div className="partner-logo-field">
-            {draft.logo && <img src={draft.logo} width={64} height={64} alt="Логотип компании" />}
-            <label>Логотип<input type="file" accept="image/png,image/jpeg,image/webp" onChange={chooseLogo} /></label>
-            {draft.logo && <button type="button" className="secondary" onClick={() => edit("logo", "")}>Удалить</button>}
-          </div>
-          {profileFields.map(([key, label]) => <label key={key}>{label}
-            <input type="text" maxLength={120} value={draft[key] ?? ""} onChange={(event) => edit(key, event.target.value)} />
+    {draft && <div className="partner-settings-sections">
+      <form className="partner-settings-panel partner-settings-fields" onSubmit={(event) => { event.preventDefault(); void saveData(); }}>
+        <fieldset disabled={savingData}>
+          {profileFields.map(([key, label]) => key === "workingHours" ? (
+            <PartnerWorkingHours key={key} value={draft[key] ?? ""} onChange={(value) => edit(key, value)} SelectField={SelectField} disabled={savingData} />
+          ) : <label key={key}>{label}
+            <input type="text" maxLength={120} {...fieldProps(key)} />
           </label>)}
-          <button type="submit" className="primary" disabled={!Object.keys(profilePatch).length}>{pending ? "Сохраняем…" : "Сохранить"}</button>
+          {maskedPhone ? <PhoneField label="Номер телефона" required={false} value={maskedPhone}
+            onChange={(next) => {
+              setMaskedPhone(next);
+              edit("contactPhone", next.national ? `${phoneCountry(next.country).code}${next.national}` : "");
+            }}
+            onBlur={() => finishEdit("contactPhone", draft.contactPhone ?? "")} /> : <label>Номер телефона
+            <input type="tel" autoComplete="tel" maxLength={40} {...fieldProps("contactPhone")} />
+          </label>}
+          <label>Email
+            <input ref={(input) => { notificationInputs.current.notificationEmail = input; }} type="email" autoComplete="email" maxLength={254} {...fieldProps("notificationEmail")} />
+          </label>
+          <label>Telegram
+            <input ref={(input) => { notificationInputs.current.notificationTelegram = input; }} type="text" autoCapitalize="none" spellCheck={false} maxLength={55} placeholder="@username" {...fieldProps("notificationTelegram")} onChange={editTelegram} />
+          </label>
+          <button className="primary partner-settings-save" type="submit" disabled={saveState !== "idle" || !canSaveData}>{saveLabel}</button>
         </fieldset>
       </form>
-    ))}
+      {notificationChannels.map(({ key, title, description, image }) => (
+        <section className="partner-settings-panel partner-notification-card" data-channel={key} aria-labelledby={`${key}-title`} key={key}>
+          <label className="quick-view-toggle partner-notification-toggle">
+            <img className="partner-notification-art" src={appHref(image)} width={256} height={256} alt="" decoding="async" />
+            <span className="partner-notification-copy">
+              <span className="partner-notification-title" role="heading" aria-level={2} id={`${key}-title`}>{title}</span>
+              <span className="partner-notification-description" id={`${key}-description`}>{description}</span>
+            </span>
+            <input type="checkbox" role="switch" aria-labelledby={`${key}-title`} aria-describedby={`${key}-description`} checked={Boolean(saved[key])} disabled={pending} onChange={(event) => toggleNotification(key, event.target.checked)} />
+            <span className="quick-view-toggle-track" aria-hidden="true"><i /></span>
+          </label>
+        </section>
+      ))}
+    </div>}
     <span role="status" className="visually-hidden">{notice}</span>
+  </main>;
+}
+
+function PartnerHelpPage({ mainRef }) {
+  return <main ref={mainRef} className="partner-page page-width">
+    <h1 className="visually-hidden" tabIndex={-1}>Помощь</h1>
+    <section className="partner-settings-panel partner-help">
+      <h2>Как работать с заявками</h2>
+      <ol>
+        <li>Откройте заявку и свяжитесь с клиентом по указанным контактам.</li>
+        <li>Обновляйте статус по ходу работы.</li>
+        <li>Сохраняйте результат и следующий шаг во внутреннем комментарии.</li>
+      </ol>
+      <p>По вопросам доступа и работы с заявками обратитесь к команде ABCars.</p>
+      {COMPANY.phoneHref && <a href={COMPANY.phoneHref}>{COMPANY.phone}</a>}
+    </section>
   </main>;
 }
 
@@ -413,7 +565,7 @@ function PartnerRequestPage({ mainRef, item, loading, error, navigate, SelectFie
   </main>;
 }
 
-function PartnerDashboard({ mainRef, requests, loading, error, navigate, SelectField, query, setQuery, filter, setFilter, onSave, pendingUpdates, statusNotice }) {
+function PartnerDashboard({ mainRef, requests, loading, error, navigate, SelectField, query, setQuery, onSave, pendingUpdates, statusNotice }) {
   const listRef = useRef(null);
   const previousPositions = useRef(null);
   const groupId = useId();
@@ -422,21 +574,17 @@ function PartnerDashboard({ mainRef, requests, loading, error, navigate, SelectF
     groupExpansion[status] ?? (status === "new" || (hasCards && !defaultCollapsedStatuses.has(status)));
   const needle = query.trim().toLowerCase();
   const filtered = requests.flatMap((item) => {
-    if (!partnerStatusMatches(item.status, filter)) return [];
     const customerMatch = partnerCustomerMatch(item.customer, needle);
     const matchesText = [item.car?.title, item.customer.name, item.customer.phone, item.comment, item.privateNote]
       .filter(Boolean).join(" ").toLowerCase().includes(needle);
     return customerMatch || matchesText ? [{ item, customerMatch }] : [];
   }).sort((a, b) => compareGroupedRequests(a.item, b.item));
-  const grouped = new Map(needle ? [] : statusGroupOrder
-    .filter((status) => partnerStatusMatches(status, filter))
-    .map((status) => [status, []]));
+  const grouped = new Map(needle ? [] : statusGroupOrder.map((status) => [status, []]));
   for (const entry of filtered) {
     const { status } = entry.item;
     if (!grouped.has(status)) grouped.set(status, []);
     grouped.get(status).push(entry);
   }
-  const hiddenByStatus = statusNotice && !partnerStatusMatches(statusNotice.status, filter);
   useLayoutEffect(() => {
     const previous = previousPositions.current;
     previousPositions.current = null;
@@ -476,8 +624,7 @@ function PartnerDashboard({ mainRef, requests, loading, error, navigate, SelectF
     const rows = visibleRequestRows(list);
     const row = rows.find((element) => element.dataset.requestId === request.id);
     if (!row) return;
-    const currentFilter = list.dataset.filter;
-    const leaving = !partnerStatusMatches(request.status, currentFilter) || !isGroupExpanded(request.status, true);
+    const leaving = !isGroupExpanded(request.status, true);
     const futureIndex = rows.filter((other) => other !== row &&
       compareGroupedRequests({ ...other.dataset, id:other.dataset.requestId }, request) < 0).length;
     const distance = Math.abs(rows.indexOf(row) - futureIndex);
@@ -492,7 +639,7 @@ function PartnerDashboard({ mainRef, requests, loading, error, navigate, SelectF
       );
       collapse.id = "partner-request-collapse";
       await collapse.finished.catch(() => {});
-      if (!row.isConnected || listRef.current !== list || list.dataset.filter !== currentFilter) {
+      if (!row.isConnected || listRef.current !== list) {
         collapse.cancel();
         return;
       }
@@ -504,27 +651,21 @@ function PartnerDashboard({ mainRef, requests, loading, error, navigate, SelectF
       enteringId:longMove || (changedGroup && distance === 0) ? request.id : null,
     };
   };
-  useEffect(() => {
-    if (hiddenByStatus && document.activeElement === document.body) {
-      mainRef.current?.querySelector("h1")?.focus({ preventScroll:true });
-    }
-  }, [hiddenByStatus, mainRef]);
-  const resetFilters = () => {
-    setQuery(""); setFilter("all");
+  const resetSearch = () => {
+    setQuery("");
     mainRef.current?.querySelector('input[type="search"]')?.focus({ preventScroll:true });
   };
   return <main ref={mainRef} className="partner-page page-width" aria-busy={loading}>
     {error && <p className="partner-error" role="alert">{error}</p>}
-    <h1 className="partner-page-title" tabIndex={-1}>Заявки</h1>
+    <h1 className="visually-hidden" tabIndex={-1}>Заявки</h1>
     <div className="partner-inbox">
-      <div className="partner-request-filters">
+      <div className="partner-request-search">
         <SearchField value={query} onValueChange={setQuery} placeholder="Поиск" ariaLabel="Поиск по заявкам" />
-        <SelectField className={`partner-select status-${filter}`} label="Статус заявки" value={filter} options={filterOptions} icon={statusIcons[filter]} optionIcon={statusIcon} formatOption={(value) => value === "all" ? "Все статусы" : value === "active" ? activeFilterLabel : formatStatus(value)} onChange={setFilter} />
       </div>
       <div role="status" className="visually-hidden">
-        {statusNotice && <>Статус «{formatStatus(statusNotice.status)}» сохранён.{hiddenByStatus && " Заявка больше не подходит под фильтр."}</>}
+        {statusNotice && `Статус «${formatStatus(statusNotice.status)}» сохранён.`}
       </div>
-      {(!loading && !error || requests.length > 0) && (grouped.size ? <div className="partner-request-list" ref={listRef} data-filter={filter}>
+      {(!loading && !error || requests.length > 0) && (grouped.size ? <div className="partner-request-list" ref={listRef}>
         {Array.from(grouped, ([status, cards]) => {
           const title = status === "new" ? "Новые" : formatStatus(status);
           const expanded = isGroupExpanded(status, cards.length > 0);
@@ -550,7 +691,7 @@ function PartnerDashboard({ mainRef, requests, loading, error, navigate, SelectF
       </div> : <div className="partner-empty">
         <ClipboardText size={36} weight="duotone" aria-hidden="true" />
         <h2>Ничего не найдено</h2>
-        <button type="button" className="partner-reset-filters" onClick={resetFilters}>Сбросить фильтры</button>
+        <button type="button" className="partner-reset-search" onClick={resetSearch}>Очистить поиск</button>
       </div>)}
     </div>
   </main>;

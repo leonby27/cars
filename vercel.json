@@ -47,6 +47,10 @@
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }]
     },
     {
+      "source": "/partner/help",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }]
+    },
+    {
       "source": "/analytics",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" }]
     }
@@ -73,6 +77,10 @@
     },
     {
       "source": "/partner/notifications",
+      "destination": "/partner/index.html"
+    },
+    {
+      "source": "/partner/help",
       "destination": "/partner/index.html"
     },
     {
