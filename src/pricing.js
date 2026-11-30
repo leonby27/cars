@@ -78,7 +78,7 @@ export const logisticsFor = (car) => LOGISTICS[car?.origin] || LOGISTICS[originF
 export const sourceCurrencyOf = (car) => String(car?.sourceCurrency || logisticsFor(car).currency).toUpperCase();
 
 export const PRICING = {
-  usdByn:3.0061, cnyBynPer10:4.508, eurByn:3.2983, krwBynPer1000:2.2073, rubBynPer100:3.6581, rateDate:"29.11.2026",
+  usdByn:3.0065, cnyBynPer10:4.5175, eurByn:3.2955, krwBynPer1000:2.2073, rubBynPer100:3.6652, rateDate:"30.11.2026",
   serviceByn:2000,
   // «Подбор и сопровождение» — ориентир: точную сумму называют после расчёта
   // конкретной машины. serviceFeeEnabled:false убирает строку и сумму из итога.
