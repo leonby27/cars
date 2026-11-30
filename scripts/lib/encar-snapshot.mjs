@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { safeDiagnostic } from './circle-report.mjs';
 
 const MAX_PRICE_CHANGE_KRW = 1_350_000;
+const MAX_LIST_SHORTFALL = 1_000;
 const RETRY_DELAYS = [0, 0, 5 * 60_000, 0, 15 * 60_000];
 const assertRunning = stop => {
   if (stop()) throw Object.assign(Error('Остановлено по команде; начните со свежей выдачи'), { code: 'ABCARS_STOPPED' });
@@ -9,9 +10,12 @@ const assertRunning = stop => {
 
 export async function collectEncarSnapshot({ client, brands, yearFrom, stop, log, wait = sleep }) {
   const covered = new Set();
+  const usable = new Set();
   const quotes = new Map();
   const skippedBrands = [];
+  const incompleteBrands = [];
   const errors = [];
+  let shortfall = 0;
   let pages = 0;
   for (const brand of brands) {
     let failure;
@@ -29,20 +33,29 @@ export async function collectEncarSnapshot({ client, brands, yearFrom, stop, log
       });
       assertRunning(stop);
       pages += result.pages;
-      if (!result.broken && !result.stopped) {
-        covered.add(brand);
+      const missing = result.coverageShortfall || 0;
+      if (!result.broken && !result.stopped && shortfall + missing <= MAX_LIST_SHORTFALL) {
+        usable.add(brand);
+        if (missing === 0) covered.add(brand);
+        else {
+          shortfall += missing;
+          incompleteBrands.push(brand);
+          log(`[list] ${brand}: недобрано ${missing}; использую найденные ID`);
+        }
         for (const quote of items.values()) mergeQuote(quotes, quote.candidate, brand, quote.conflict);
         break;
       }
-      failure = result.errors?.[0]?.error || 'выдача пройдена не полностью';
+      failure = !result.broken && shortfall + missing > MAX_LIST_SHORTFALL
+        ? `недобрано ${missing}, остаток допуска ${MAX_LIST_SHORTFALL - shortfall}`
+        : result.errors?.[0]?.error || 'выдача пройдена не полностью';
     }
-    if (!covered.has(brand)) {
+    if (!usable.has(brand)) {
       skippedBrands.push(brand);
       errors.push({ label: brand, error: safeDiagnostic(failure) });
       log(`[list] ${brand}: обход не завершён, перехожу к следующей марке`);
     }
   }
-  return { covered, quotes, skippedBrands, errors, pages };
+  return { covered, usable, quotes, skippedBrands, incompleteBrands, shortfall, errors, pages };
 }
 
 function mergeQuote(quotes, candidate, brand, conflict = false) {
@@ -58,14 +71,15 @@ function mergeQuote(quotes, candidate, brand, conflict = false) {
   });
 }
 
-export function planEncarSnapshot({ quotes, covered }, existing, known) {
+export function planEncarSnapshot({ quotes, covered, usable }, existing, known) {
   const updates = [];
   const discoveries = [];
   const returning = [];
   const counts = { seenSamePrice: 0, priceChanged: 0, sold: 0, skipped: 0, conflictingPrices: 0 };
   for (const row of existing) {
-    if (!covered.has(row.brand)) continue;
+    if (!usable.has(row.brand)) continue;
     const quote = quotes.get(String(row.external_id));
+    if (!quote && !covered.has(row.brand)) continue;
     const previous = Number(row.price_cny);
     if (row.status === 'skipped' && quote) continue;
     const update = { id: row.id, externalId: String(row.external_id), status: row.status, previous };
@@ -88,7 +102,7 @@ export function planEncarSnapshot({ quotes, covered }, existing, known) {
     if (quote.won === null || quote.conflict) continue;
     const row = known.get(id);
     if (!row) discoveries.push({ ...quote.candidate, brand: quote.brand });
-    else if (row.status !== 'active' && covered.has(row.brand)) returning.push(id);
+    else if (row.status !== 'active' && usable.has(row.brand)) returning.push(id);
   }
   return { updates, discoveries, returning, counts };
 }

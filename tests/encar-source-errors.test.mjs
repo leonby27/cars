@@ -248,6 +248,21 @@ test('a regional detail API 404 uses the matching public status and still reads 
   assert.equal(sold.car,null);
 });
 
+test('unknown HTML from the history API remains a read failure after public detail verification',async()=>{
+  const id=String(sample.detail.vehicleId);
+  const state={cars:{base:{...sample.detail,queryCarId:id},detailFlags:{adStatus:'advertise'}}};
+  const client=new EncarClient({pace:0,fetcher:async url=>{
+    if(url.startsWith('https://fem.encar.com/'))return response(200,page(state));
+    if(url.includes('/record/'))return response(404,'<html>verification required</html>');
+    if(url.includes('/inspection/'))return response(204);
+    return response(404,geoBlockPage);
+  }});
+  const result=await client.car(id,{usdPerKrw:0.0007});
+  assert.equal(result.status,404);
+  assert.equal(result.error.code,'ENCAR_INVALID_RESPONSE');
+  assert.equal(result.car,null);
+});
+
 test('regional 404 without verified public data leaves cards pending and stops repeated failures',async()=>{
   const client=new EncarClient({pace:0,fetcher:async url=>url.startsWith('https://api.encar.com/')
     ?response(404,geoBlockPage):response(200,page(soldState('999')))});
@@ -327,10 +342,16 @@ test('parallel workers share the existing request pace instead of starting a bur
 test('optional API 404 during an API access problem keeps a verified car and preserves saved history',async()=>{
   const id=String(sample.detail.vehicleId);
   const state={cars:{base:{...sample.detail,queryCarId:id},detailFlags:{adStatus:'advertise'}}};
-  for(const apiStatus of [200,407]){
-    const client=new EncarClient({pace:0,fetcher:async url=>url.startsWith('https://fem.encar.com/')?response(200,page(state)):url.includes('/v1/readside/vehicle/')?response(apiStatus,apiStatus===200?sample.detail:''):response(404)});
-    client.modelGroups=async()=>{throw Object.assign(Error('list HTTP 407'),{status:407});};
-    await client.verifyAccess({brands:['Hyundai'],yearFrom:2020,sampleId:id});
+  for(const [apiStatus,detailBody,historyBody] of [[200,sample.detail,''],[407,'',''],[404,geoBlockPage,geoBlockPage]]){
+    const client=new EncarClient({pace:0,fetcher:async url=>{
+      if(url.startsWith('https://fem.encar.com/'))return response(200,page(state));
+      if(url.includes('/v1/readside/vehicle/'))return response(apiStatus,detailBody);
+      return response(404,historyBody);
+    }});
+    if(apiStatus!==404){
+      client.modelGroups=async()=>{throw Object.assign(Error('list HTTP 407'),{status:407});};
+      await client.verifyAccess({brands:['Hyundai'],yearFrom:2020,sampleId:id});
+    }
     for(let i=0;i<20;i++){
       const result=await client.car(id,{usdPerKrw:0.0007});
       assert.equal(result.status,200);

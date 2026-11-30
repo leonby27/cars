@@ -73,8 +73,9 @@ from the list, hides invalid quotes and differences above ₩1,350,000, and mark
 an absent ID sold after a complete brand walk. Returning cars still get a detail
 check. Each interrupted brand gets two attempts, then two after five minutes and
 one after fifteen further minutes. The walk splits large lists by registration
-date and, if needed, by price, so each request fits one page. The whole brand
-must be covered before applying its snapshot.
+date and, if needed, by price, so each request fits one page. The round may use
+verified rows with a measurable list shortfall of up to 1,000 in total. Only
+complete brand lists can mark an absent ID sold.
 
 The former detail-based refresh remains available with `--legacy-refresh`. It saves its unresolved detail queue atomically to
 `runtime/encar-refresh-checkpoint.json`, after the list snapshot, every 100

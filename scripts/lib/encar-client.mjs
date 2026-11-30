@@ -22,6 +22,8 @@ const encarBatteryUrl = (vehicleId) => `${ENCAR_API}/v1/readside/vehicle/ev-batt
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const validListCount = json => json?.Count !== null && json?.Count !== undefined && Number.isSafeInteger(Number(json.Count)) && Number(json.Count) >= 0;
+const isEncarGeoBlocked = ({ status, text }) => status === 404
+  && /has_been_cr_blocked|configured to block access from your country/i.test(text ?? '');
 
 function splitRegistrationRange([from, to]) {
   if (from === to) return [];
@@ -200,7 +202,7 @@ export class EncarClient {
     let detail = await this.json(encarDetailUrl(id));
     const apiStatus = detail.status;
     let availabilitySource = 'api-detail', publicStatus;
-    const geoBlocked = apiStatus === 404 && /has_been_cr_blocked|configured to block access from your country/i.test(detail.text || '');
+    const geoBlocked = isEncarGeoBlocked(detail);
     // Encar can restrict the detail API while its public cards and list API still work.
     if (apiStatus === 404 && detail.error?.code === 'ENCAR_INVALID_RESPONSE' && !geoBlocked) {
       throw this.sourceUnavailable('Encar: HTTP 404 с HTML вместо ответа API; снятие с продажи не подтверждено', 404);
@@ -264,7 +266,13 @@ export class EncarClient {
       // Missing optional history is fine; a failed request is not empty history.
       for (const result of [recordResult, inspectionResult, batteryResult].filter(Boolean)) {
         if (result.status === 200 && result.error) throw Object.assign(result.error, { stage: 'parse' });
-        if (result.status === 407 || (this.requirePublicMissing && result.status === 404 && !result.error)) { historyUnavailable = true; continue; }
+        const historyAccessRestricted = result.status === 407
+          || (this.requirePublicMissing && result.status === 404 && !result.error)
+          || (availabilitySource === 'public-detail' && isEncarGeoBlocked(result));
+        if (historyAccessRestricted) {
+          historyUnavailable = true;
+          continue;
+        }
         if (![200, 204, 404].includes(result.status) || result.error) return { status: result.status, detail: null, error: result.error || new Error(`Encar: история/осмотр не подтверждены (HTTP ${result.status})`) };
       }
       if (!historyUnavailable) {
@@ -366,8 +374,9 @@ export class EncarClient {
       let sliceItems = 0;
       let emptyRetries = 0;
       const seen = verifyCoverage ? new Set() : null;
-      const incomplete = (offset, status, error) => {
-        stats.broken = (stats.broken || 0) + 1;
+      const incomplete = (offset, status, error, shortfall = 0) => {
+        if (verifyCoverage && shortfall > 0) stats.coverageShortfall = (stats.coverageShortfall || 0) + shortfall;
+        else stats.broken = (stats.broken || 0) + 1;
         if (stats.errors.length < 20) stats.errors.push({ label, offset, status, code: 'ENCAR_LIST_INCOMPLETE', error });
         this.log(`[list] ${label}: ${error}`);
       };
@@ -387,9 +396,10 @@ export class EncarClient {
           if (verifyCoverage) {
             const slices = splitSnapshotQuery(base, json.SearchResults);
             if (!slices.length) {
-              incomplete(offset, status, `Encar: ${total} объявлений с одной датой и ценой, полный список недоступен`);
+              incomplete(offset, status, `Encar: ${total} объявлений с одной датой и ценой, полный список недоступен`, total);
               return seen;
             }
+            const shortfallBefore = stats.coverageShortfall || 0;
             this.log(`[list] ${label}: ${total} машин — делю на запросы по одной странице`);
             for (const slice of slices) {
               const rangeLabel = `${slice.yearRange.join('–')}${slice.priceRange ? ` ₩ ${slice.priceRange.join('–')} × 10 000` : ''}`;
@@ -400,9 +410,13 @@ export class EncarClient {
             if (seen.size < total) {
               const current = await this.patientList(query, 0, 1);
               stats.pages += 1;
-              if (current.status !== 200 || !validListCount(current.json) || !Array.isArray(current.json.SearchResults)
-                || seen.size < Number(current.json.Count) || current.json.SearchResults.some(item => !seen.has(String(item?.Id)))) {
-                incomplete(offset, current.status, `Incomplete list: ${seen.size} of ${total} across smaller ranges`);
+              if (current.status !== 200 || !validListCount(current.json) || !Array.isArray(current.json.SearchResults)) {
+                incomplete(offset, current.status, 'Не удалось перепроверить число объявлений в выдаче');
+              } else {
+                const missingSample = current.json.SearchResults.filter(item => !seen.has(String(item?.Id))).length;
+                const missing = Math.max(Number(current.json.Count) - seen.size, missingSample);
+                const additional = missing - ((stats.coverageShortfall || 0) - shortfallBefore);
+                if (additional > 0) incomplete(offset, current.status, `Incomplete list: ${seen.size} of ${total} across smaller ranges`, additional);
               }
             }
             return seen;
@@ -446,7 +460,7 @@ export class EncarClient {
         if (!rows.length || offset >= total || offset >= ENCAR_MAX_OFFSET) {
           const unique = seen?.size ?? offset;
           if (unique < total || (seen && total === 0 && offset > 0)) {
-            incomplete(offset, status, `Incomplete list: ${unique} of ${total} (${offset} rows)`);
+            incomplete(offset, status, `Incomplete list: ${unique} of ${total} (${offset} rows)`, total - unique);
           }
           break;
         }

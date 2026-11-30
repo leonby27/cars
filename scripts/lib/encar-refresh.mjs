@@ -131,7 +131,9 @@ export async function runEncarRefresh({ client, db, upsert, policyViolation,
       summary.walk = { pages: snapshot.pages, broken: snapshot.skippedBrands.length, errors: snapshot.errors };
       summary.skippedBrands = snapshot.skippedBrands;
       summary.remainingBrands = snapshot.skippedBrands.length;
-      if (!snapshot.covered.size || (snapshot.covered.size > 1 && !snapshot.quotes.size
+      summary.listShortfall = snapshot.shortfall;
+      summary.incompleteBrands = snapshot.incompleteBrands;
+      if (!snapshot.usable.size || (snapshot.covered.size > 1 && !snapshot.quotes.size
         && existing.some(row => row.status === 'active' && snapshot.covered.has(row.brand)))) {
         throw Error('Encar: не удалось получить пригодную выдачу для сверки каталога');
       }
@@ -155,7 +157,7 @@ export async function runEncarRefresh({ client, db, upsert, policyViolation,
       state.detailsReady = true;
       await writeEncarJson(discoveriesPath, { generatedAt: state.discoveriesGeneratedAt, source: 'Encar', yearFrom, items: discoveries });
       await save();
-      log(`[snapshot] марок ${snapshot.covered.size}, цен изменилось ${counts.priceChanged}, снято ${counts.sold}, скрыто ${counts.skipped}, вернулось ${returning.length}, находок ${discoveries.length}`);
+      log(`[snapshot] марок ${snapshot.usable.size}, недобрано ${snapshot.shortfall}, цен изменилось ${counts.priceChanged}, снято ${counts.sold}, скрыто ${counts.skipped}, вернулось ${returning.length}, находок ${discoveries.length}`);
       if (workQueue.length) {
         knownRows = await readKnown();
         identity = createEncarImportIdentity(knownRows);

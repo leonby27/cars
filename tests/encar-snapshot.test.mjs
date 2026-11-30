@@ -7,6 +7,7 @@ import { EncarClient } from '../scripts/lib/encar-client.mjs';
 import { createEncarImportIdentity } from '../scripts/lib/encar-import-identity.mjs';
 import { encarCandidate } from '../scripts/lib/encar-parser.mjs';
 import { runEncarRefresh } from '../scripts/lib/encar-refresh.mjs';
+import { collectEncarSnapshot, planEncarSnapshot } from '../scripts/lib/encar-snapshot.mjs';
 
 test('a fresh snapshot reconciles only complete brands and opens only returning cards', async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'encar-list-snapshot-'));
@@ -70,9 +71,33 @@ test('repeating a page cannot turn a partial list into authority to remove listi
   client.patientList = async () => ({ status: 200, json: { Count: 2, SearchResults: [item] } });
   const report = await client.walk({ brands: ['Kia'], verifyCoverage: true, onItem() {} });
   assert.equal(report.pages, 2);
-  assert.equal(report.broken, 1);
+  assert.equal(report.broken, undefined);
+  assert.equal(report.coverageShortfall, 1);
   assert.equal(report.errors[0].code, 'ENCAR_LIST_INCOMPLETE');
   assert.equal(encarCandidate({ ...item, Currency: 'USD' }).priceMan, null);
+});
+
+test('the round accepts a cumulative shortfall of 1000 without selling absent cars in those brands', async () => {
+  const attempts = [];
+  const missing = { Hyundai: 400, Kia: 600, BMW: 1, Volvo: 0 };
+  const client = { walk: async ({ brands: [brand], onItem }) => {
+    attempts.push(brand);
+    if (brand === 'Hyundai') onItem({ externalId: '1', priceMan: 2000 });
+    if (brand === 'Kia') onItem({ externalId: '3', priceMan: 2000 });
+    if (brand === 'BMW') onItem({ externalId: '4', priceMan: 2000 });
+    return { pages: 1, coverageShortfall: missing[brand] };
+  } };
+  const snapshot = await collectEncarSnapshot({ client, brands: Object.keys(missing), yearFrom: 2020,
+    stop: () => false, log() {}, wait: async () => {} });
+  const row = (id, brand) => ({ id, external_id: id, brand, status: 'active', price_cny: 20_000_000 });
+  const rows = [row('1', 'Hyundai'), row('2', 'Hyundai'), row('5', 'Volvo')];
+  const plan = planEncarSnapshot(snapshot, rows, new Map(rows.map(row => [row.id, row])));
+  assert.equal(snapshot.shortfall, 1000);
+  assert.deepEqual(snapshot.incompleteBrands, ['Hyundai', 'Kia']);
+  assert.deepEqual(snapshot.skippedBrands, ['BMW']);
+  assert.equal(attempts.filter(brand => brand === 'BMW').length, 5);
+  assert.deepEqual(plan.updates.map(row => [row.id, row.outcome]), [['1', 'seen'], ['5', 'sold']]);
+  assert.deepEqual(plan.discoveries.map(item => item.externalId), ['3']);
 });
 
 test('large brand lists cover all models and prove the split by registration month', async () => {
