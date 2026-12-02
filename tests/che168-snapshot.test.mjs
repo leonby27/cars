@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { acceptsChe168ListTail, collectChe168ListPage, collectChe168Snapshots, inspectChe168ListResponse, planChe168Snapshot, retryChe168ListPage } from '../scripts/lib/che168-snapshot.mjs';
+import { acceptsChe168ListTail, collectChe168ListPage, collectChe168Snapshots, inspectChe168ListResponse, planChe168Snapshot, retryChe168ListPage, selectChe168ImportQueues } from '../scripts/lib/che168-snapshot.mjs';
 import { circleFailure } from '../scripts/lib/circle-report.mjs';
 
 const row = (external_id, usd_price, sourceBrand = 'Volvo') => ({ id: `che168-${external_id}`, external_id, usd_price, sourceBrand });
@@ -10,7 +10,7 @@ function snapshot(items, covered = true) {
   collectChe168ListPage(observations, items, item => ({ externalId: String(item.infoid) }));
   return { quotes: [...observations.values()], covered };
 }
-const options = { estimate: (_row, price) => price + 5000, newPerBrand: 100, reportingThreshold: 100 };
+const options = { estimate: (_row, price) => price + 5000, reportingThreshold: 100 };
 
 test('Che168 reconciles existing quotes, invalid currencies, conflicts and absences without detail reads', () => {
   const saved = [
@@ -74,13 +74,29 @@ test('Li Auto list diagnostics distinguish HTTP, timeout, page index, counts and
   assert.equal(inspectChe168ListResponse(response([quote(42, 9000)], 168, 168, 4009), 168).payload.items.length, 1);
 });
 
-test('hidden Che168 IDs are import candidates with a fresh quote, under the existing per-brand cap', () => {
+test('hidden Che168 IDs are import candidates with a fresh quote', () => {
   const brands = new Map([['Volvo', snapshot([quote(1, 21000), quote(2, 12000), quote(3, null), quote(4, 15000)])]]);
   const known = new Map([['1', 'skipped'], ['4', 'active']]);
-  const plan = planChe168Snapshot(brands, [row('4', '15000')], known, { ...options, newPerBrand: 1 });
-  assert.deepEqual(plan.candidates.map(({ externalId, returning, queued }) => [externalId, returning, queued]), [
-    ['1', true, true], ['2', false, false],
+  const plan = planChe168Snapshot(brands, [row('4', '15000')], known, options);
+  assert.deepEqual(plan.candidates.map(({ externalId, returning }) => [externalId, returning]), [
+    ['1', true], ['2', false],
   ]);
+});
+
+test('ordinary Che168 import reaches candidates past 100 in a saved plan', () => {
+  const brands = new Map([
+    ['Volkswagen', snapshot(Array.from({ length: 215 }, (_, index) => quote(index + 1, 15000)))],
+    ['Volvo', snapshot([quote(216, 16000)])],
+  ]);
+  const { candidates } = planChe168Snapshot(brands, [], new Map(), options);
+  const saved = candidates.map((candidate, index) => ({ ...candidate, queued: index < 100 || candidate.brand === 'Volvo' }));
+  const queues = selectChe168ImportQueues(brands.keys(), saved);
+  assert.equal(queues.get('Volkswagen').length, 215);
+  assert.equal(queues.get('Volkswagen').at(-1).externalId, '215');
+  assert.equal(queues.get('Volvo').length, 1);
+  const diagnostic = selectChe168ImportQueues(brands.keys(), saved, 2);
+  assert.deepEqual(diagnostic.get('Volkswagen').map(candidate => candidate.externalId), ['1', '2']);
+  assert.equal(diagnostic.get('Volvo').length, 1);
 });
 
 test('a failed page gets two attempts, two after five minutes, and one after fifteen minutes', async () => {

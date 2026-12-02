@@ -7,7 +7,7 @@ const startedAt = Date.parse('2026-10-05T15:00:00Z');
 const iso = new Date(startedAt + 1000).toISOString();
 const report = { startedAt: iso, finishedAt: iso, walk: {} };
 test('same collector arguments as manual Che168 and Guazi launches', () => {
-  assert.deepEqual(circlePlan('che')[0].args, ['-a', 'node', 'scripts/refresh-che168.mjs', '--new-per-brand=100', '--new-circle']);
+  assert.deepEqual(circlePlan('che')[0].args, ['-a', 'node', 'scripts/refresh-che168.mjs', '--new-circle']);
   for (const state of [null, { status: 'complete' }]) assert.ok(circlePlan('guazi', state)[0].args.includes('--new-circle'));
   for (const status of ['paused', 'blocked', 'error', 'running']) assert.ok(!circlePlan('guazi', { status })[0].args.includes('--new-circle'));
   assert.throws(() => circlePlan('other'));

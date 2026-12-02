@@ -50,9 +50,7 @@ const running = () =>
   });
 
 async function startRun(brands, { newCircle = false } = {}) {
-  // Актуализация существующего каталога должна доходить до каждой машины.
-  // Ограничиваем только пополнение новыми карточками, а не поштучные проверки.
-  const args = ["scripts/refresh-che168.mjs", "--new-per-brand=100"];
+  const args = ["scripts/refresh-che168.mjs"];
   if (brands?.length) args.push(`--brands=${brands.join(",")}`);
   // «Круг» — всегда все марки с первой. Без этого прогон продолжал незакрытый
   // прошлый круг: доделывал хвост одной марки и на этом заканчивался.

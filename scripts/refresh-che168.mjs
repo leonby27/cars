@@ -60,7 +60,7 @@ import { positiveSourceAmount, sourceQuoteChange } from './lib/source-money.mjs'
 import { CHE168_VERIFICATION_VERSION, che168PriceCny } from './lib/che168-result.mjs';
 import { CHE168_CHECK_BATCH_SIZE, che168IdentityGuard, validateChe168CheckBatch } from './lib/che168-integrity.mjs';
 import { buildVerifiedChe168Car, checkChe168PublicPage } from './lib/che168-public-check.mjs';
-import { acceptsChe168ListTail, assertChe168Running, collectChe168ListPage, collectChe168Snapshots, inspectChe168ListResponse, planChe168Snapshot, retryChe168ListPage } from "./lib/che168-snapshot.mjs";
+import { acceptsChe168ListTail, assertChe168Running, collectChe168ListPage, collectChe168Snapshots, inspectChe168ListResponse, planChe168Snapshot, retryChe168ListPage, selectChe168ImportQueues } from "./lib/che168-snapshot.mjs";
 import { canCompleteWithProblems, CHE168_CIRCLE_PROBLEM_LIMIT } from "./lib/circle-completion.mjs";
 import { writeChe168ListSnapshot, writeChe168Observations } from './lib/che168-write.mjs';
 import { quarantineListing } from './lib/catalog-quarantine.mjs';
@@ -88,6 +88,7 @@ const FUEL_TYPES = [7, 5, 6, 1];
 // идёт в разрез по моделям.
 const SLICE_MAX_PAGES = 250;
 const SNAPSHOT_LIST_POLICY_VERSION = 1;
+const SNAPSHOT_IMPORT_CHECKPOINT_SIZE = 250;
 // Порядок обхода и норма одного подхода живут в настройке, а не в программе:
 // поменять очередь марок можно правкой config/refresh-order.json.
 const ORDER_PATH = "config/refresh-order.json";
@@ -126,7 +127,7 @@ const REPORT_PATH = path.join(ROOT, "runtime", `${REPORT_NAME}${dryRun ? "-dry-r
 // для сокращённых запусков; остаток сохраняется в текущем круге.
 const detailLimit = readCheckLimit(args.get("detail-limit"));
 const detailPerBrand = readCheckLimit(args.get("detail-per-brand"));
-const newPerBrand = readCheckLimit(args.get("new-per-brand") ?? 120);
+const newPerBrand = readCheckLimit(args.get("new-per-brand"));
 // Один поток: замер 31.08.2026 с пропуском прошёл 500 страниц подряд именно
 // так — одно обращение раз в ~2 секунды. Два потока с той же паузой (втрое
 // чаще) в то же утро упёрлись в стену через несколько минут.
@@ -1350,7 +1351,7 @@ async function runListSnapshot(brands, ourPricesByBrand) {
       if (skipped.has(sourceBrandOf(row.brand))) candidateStatuses.set(String(row.external_id), 'active');
     }
     const plan = planChe168Snapshot(snapshots, active, candidateStatuses,
-      { estimate: landedTotal, newPerBrand, reportingThreshold: PRICE_STEP_USD });
+      { estimate: landedTotal, reportingThreshold: PRICE_STEP_USD });
     plan.candidates = plan.candidates.filter(({ candidate }) => !skipped.has(sourceBrandOf(candidate.brand)));
     state.plan = plan;
     await saveSnapshotState(state);
@@ -1376,10 +1377,10 @@ async function runListSnapshot(brands, ourPricesByBrand) {
   }
 
   const results = new Map(progress.results);
-  const queuedByBrand = new Map([...snapshots.keys()].map(brand => [brand, []]));
-  for (const candidate of candidates) if (candidate.queued) queuedByBrand.get(candidate.brand).push(candidate);
+  const queuedByBrand = selectChe168ImportQueues(snapshots.keys(), candidates, newPerBrand);
   for (const [brand, queue] of queuedByBrand) {
     assertChe168Running(() => stopped);
+    let sinceCheckpoint = 0;
     for (const { externalId } of queue) {
       assertChe168Running(() => stopped);
       if (results.has(externalId) && results.get(externalId) !== 'failed') continue;
@@ -1394,6 +1395,12 @@ async function runListSnapshot(brands, ourPricesByBrand) {
         catalogChanged ||= written.rowCount > 0;
       }
       results.set(externalId, verdict);
+      sinceCheckpoint += 1;
+      if (sinceCheckpoint === SNAPSHOT_IMPORT_CHECKPOINT_SIZE) {
+        progress.results = [...results];
+        await saveCursor(cursor);
+        sinceCheckpoint = 0;
+      }
       if (verdict !== 'present') await sleep(pace);
     }
     if (catalogChanged) {

@@ -15,8 +15,9 @@ collector immediately. Existing source processes cause a skipped launch, with
 a Telegram explanation. The old daily Che168 timer is disabled. Manual
 Telegram commands remain available.
 
-Che168 uses the existing full-circle command and its 100-new-cars-per-brand
-setting. Guazi starts a new circle after completion, otherwise resumes its
+Che168 checks all candidates found for new or returning listings. An explicit
+`--new-per-brand` remains available for targeted diagnostics. Guazi starts a
+new circle after completion, otherwise resumes its
 durable checkpoint. Encar reconciles complete brand lists, then imports fresh
 discoveries. It checks the physical vehicle ID before fetching history and inspection.
 

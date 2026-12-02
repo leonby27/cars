@@ -107,7 +107,7 @@ export async function collectChe168Snapshots({ brands, snapshots, failures, read
   }
 }
 
-export function planChe168Snapshot(snapshots, rows, knownStatuses, { estimate, newPerBrand, reportingThreshold }) {
+export function planChe168Snapshot(snapshots, rows, knownStatuses, { estimate, reportingThreshold }) {
   const quotes = new Map();
   for (const snapshot of snapshots.values()) {
     for (const observation of snapshot.quotes) mergeObservation(quotes, observation);
@@ -157,15 +157,24 @@ export function planChe168Snapshot(snapshots, rows, knownStatuses, { estimate, n
   const seen = new Set();
   const candidates = [];
   for (const [brand, snapshot] of snapshots) {
-    let queued = 0;
     for (const { externalId } of snapshot.quotes) {
       const { price, candidate } = quotes.get(externalId);
       const status = knownStatuses.get(externalId);
       if (price === null || !candidate || status === 'active' || seen.has(externalId)) continue;
       seen.add(externalId);
-      candidates.push({ brand, externalId, candidate, returning: status !== undefined, queued: queued < newPerBrand });
-      queued += 1;
+      candidates.push({ brand, externalId, candidate, returning: status !== undefined });
     }
   }
   return { updates, counts, candidates, pricedByLists: quotes.size };
+}
+
+export function selectChe168ImportQueues(brands, candidates, limit = Infinity) {
+  const queues = new Map([...brands].map(brand => [brand, []]));
+  // Apply the current launch option on resume as well. Older plans contain
+  // every candidate, including those marked queued:false under the old cap.
+  for (const candidate of candidates) {
+    const queue = queues.get(candidate.brand);
+    if (queue.length < limit) queue.push(candidate);
+  }
+  return queues;
 }

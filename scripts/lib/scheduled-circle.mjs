@@ -8,7 +8,7 @@ const guaziRetryDelayMs = 60 * 60 * 1000;
 const maxTimeoutMs = 2 ** 31 - 1;
 
 export function circlePlan(source, state) {
-  if (source === 'che') return [{ command: 'xvfb-run', args: ['-a', 'node', 'scripts/refresh-che168.mjs', '--new-per-brand=100', '--new-circle'], log: '/tmp/circle.log' }];
+  if (source === 'che') return [{ command: 'xvfb-run', args: ['-a', 'node', 'scripts/refresh-che168.mjs', '--new-circle'], log: '/tmp/circle.log' }];
   if (source === 'guazi') return [{ command: 'xvfb-run', args: ['-a', 'node', 'scripts/refresh-guazi.mjs', '--run', ...(!state || state.status === 'complete' ? ['--new-circle'] : [])], log: 'runtime/guazi-refresh/worker.log' }];
   if (source === 'encar') return [{ command: 'node', args: ['scripts/refresh-encar.mjs', ...(state?.phase && state.phase !== 'complete' && state.detailsReady ? ['--resume'] : [])], log: 'runtime/encar-circle.log' }];
   throw Error(`Unknown circle source: ${source}`);
