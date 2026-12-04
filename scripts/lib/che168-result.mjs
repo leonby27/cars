@@ -16,20 +16,25 @@ export function che168DetailOutcome(payload, externalId, status) {
 
 export const CHE168_VERIFICATION_VERSION = 1;
 export const CHE168_USD_TO_CNY = 7.15;
+export const CHE168_IN_STOCK = 'https://schema.org/InStock';
 export const isChe168ListingId = id => /^[1-9]\d*$/.test(String(id));
 export const che168DetailUrl = id => isChe168ListingId(id) ? `https://global.che168.com/en/detail/${id}` : null;
 export const che168PriceCny = usd => Math.round(usd * CHE168_USD_TO_CNY / 100) * 100;
 
 export function assertChe168Evidence(evidence, externalId, verdict, price) {
   const url = che168DetailUrl(externalId);
-  const source = verdict === 'sold' ? 'public-sold-panel' : 'public-active-card';
+  const stockOffer = evidence?.stockOffer;
+  const validSource = verdict === 'sold' ? evidence?.source === 'public-sold-panel'
+    : evidence?.source === 'public-active-card' || (evidence?.source === 'compact-active-card'
+      && stockOffer?.url === url && stockOffer.availability === CHE168_IN_STOCK
+      && stockOffer.currency === 'USD' && stockOffer.amount === price);
   const validFields = verdict === 'sold'
     ? evidence?.returnedId == null || evidence.returnedId === '0' || evidence.returnedId === String(externalId)
     : evidence?.returnedId === String(externalId) && evidence.currency === 'USD'
       && evidence.basis === 'Vehicle Price' && positiveSourceAmount(price) === price && evidence.amount === price
       && che168PriceCny(price) > 0 && che168PriceCny(price) <= 2147483647;
   if (!url || evidence?.externalId !== String(externalId) || evidence.url !== url || evidence.status !== 200
-    || evidence.version !== CHE168_VERIFICATION_VERSION || evidence.source !== source
+    || evidence.version !== CHE168_VERIFICATION_VERSION || !validSource
     || !Number.isFinite(Date.parse(evidence.observedAt)) || !validFields) {
     throw Object.assign(new Error(`Che168: результат проверки не подтверждён для ${externalId}`), { code: 'CHE168_INTEGRITY_FAILED' });
   }

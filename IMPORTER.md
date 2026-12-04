@@ -42,12 +42,12 @@ English specifications are stored unchanged; `src/spec-translations.js` translat
 
 ### Import v2 — default Che168 bulk path
 
-`scripts/import-v2.mjs` (`npm run importv2`) is the fastest route and the one to reach for first. Measured on the first full sweep: ~17,700 candidates discovered across 20 policy brands, imported at roughly 100 cards per 40 seconds with a 0.3% rejection rate.
+`scripts/import-v2.mjs` (`npm run importv2`) runs the bulk import. An early sweep found about 17,700 candidates across 20 policy brands and reached roughly 100 cards per 40 seconds under the verification rules used at the time.
 
 It launches Playwright Chromium, loads the electric feed once so the bot challenge is solved, and from then on reads the site's own React Flight endpoint (`RSC: 1` header) instead of scraping rendered DOM:
 
 - The list layer honours `brandid` and `page` **server-side**. Pages are stable, 24 items each, and `ssrPageIndex`/`ssrPageCount` report progress honestly, so brand feeds do not need the sort-order recovery trick. The plain HTML list is the layer that repeats stale pages — the Flight response does not.
-- A detail Flight payload is less than half the weight of the detail HTML page and carries the same `ssrCarDetail`/`ssrSpecParam` data. Wrapping it as `[1,${JSON.stringify(text)}])` lets the canonical parser read it with no separate RSC code path.
+- The bulk importer and the regular circle first verify the English detail Flight response. They require the requested ID in the main detail props, the active title in the page view, and an `InStock` Product offer with the same listing URL and USD price. Specifications come from the section referenced by that page and must match its ID and locale. Any inconclusive result falls back to the public page, which also confirms sales.
 - List items expose `fuelname`, so hybrids are dropped before a detail request is spent on them. The detail card stays the authority: the policy rechecks brand, model year, and powertrain there.
 - Discovery and detail reads run concurrently. A 20-brand sweep is hundreds of list pages; discovering everything first would leave a long run with nothing written.
 - Every `--batch` accepted cards are appended to `public/data/cars.json` **and** PostgreSQL, so an interrupted run keeps what it already earned. Nothing existing is replaced or filtered.

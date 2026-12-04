@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { positiveSourceAmount, sourceQuoteChange } from '../scripts/lib/source-money.mjs';
 import { extractChe168DetailPayload, extractChe168ListPayload, buildChe168Car } from '../scripts/lib/che168-parser.mjs';
 import { assertVerifiedChe168Car, che168DetailOutcome, che168DetailUrl } from '../scripts/lib/che168-result.mjs';
-import { buildVerifiedChe168Car, checkChe168PublicPage, CHE168_ACTIVE_TITLE, CHE168_DETAIL_READY, CHE168_SOLD_HEADING, CHE168_SOLD_MESSAGE } from '../scripts/lib/che168-public-check.mjs';
+import { buildVerifiedChe168Car, checkChe168PublicPage, createChe168DetailPageProvider, CHE168_ACTIVE_TITLE, CHE168_DETAIL_READY, CHE168_SOLD_HEADING, CHE168_SOLD_MESSAGE } from '../scripts/lib/che168-public-check.mjs';
 import { che168IdentityGuard, validateChe168CheckBatch } from '../scripts/lib/che168-integrity.mjs';
 import { writeChe168Observations } from '../scripts/lib/che168-write.mjs';
 import { upsertCar } from '../server/repository.mjs';
@@ -55,6 +55,31 @@ test('wrong ID, missing price, malformed price, shell and truncated real respons
     assert.equal(che168DetailOutcome({ detail: { infoid: id, price: 9000 } }, id, status).verdict, 'unknown');
   }
   assert.throws(() => buildChe168Car({ detail: { infoid: 60541818 } }, { expectedId: id }), { code: 'CHE168_IDENTITY_MISMATCH' });
+});
+
+test('Che168 closes the detail tab before continuing in the same browser session', async () => {
+  const events = [];
+  const context = {
+    async newPage() {
+      events.push('open');
+      let closed = false;
+      return {
+        context: () => context,
+        isClosed: () => closed,
+        async close() { closed = true; events.push('close'); },
+      };
+    },
+  };
+  const getPage = createChe168DetailPageProvider(2);
+  const first = await getPage(context);
+  assert.equal(await getPage(context), first);
+  const second = await getPage(context);
+  assert.notEqual(second, first);
+  assert.equal(first.isClosed(), true);
+  assert.deepEqual(events, ['open', 'close', 'open']);
+  await second.close();
+  assert.notEqual(await getPage(context), second);
+  assert.deepEqual(events, ['open', 'close', 'open', 'close', 'open']);
 });
 
 function pageFixture({ status = 200, redirected = false, heading = false, message = false, payload = null, fail = false, active = Boolean(payload?.ssrCarDetail) && !heading } = {}) {

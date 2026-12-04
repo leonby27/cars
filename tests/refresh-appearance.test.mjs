@@ -24,6 +24,7 @@ test("метка кэша постоянная, а не нумерованная
   // прямо в адресе. У приложения сайта метка одна на весь раздел.
   assert.doesNotMatch(source, /_rsc=\$\{[^}]*(Seq|seq|\+\+|index|Index)/, "метка _rsc снова считается от запроса к запросу");
   assert.match(source, /const RSC_LIST\s*=/, "постоянная метка списков пропала");
+  assert.match(source, /await checkChe168CompactPage\(page, externalId, \{ requireCar \}\)[\s\S]*await checkChe168PublicPage/);
   assert.match(source, /await checkChe168PublicPage\(publicDetailPage, externalId\)/);
 });
 

@@ -59,7 +59,8 @@ import { circleFailure } from "./lib/circle-report.mjs";
 import { positiveSourceAmount, sourceQuoteChange } from './lib/source-money.mjs';
 import { CHE168_VERIFICATION_VERSION, che168PriceCny } from './lib/che168-result.mjs';
 import { CHE168_CHECK_BATCH_SIZE, che168IdentityGuard, validateChe168CheckBatch } from './lib/che168-integrity.mjs';
-import { buildVerifiedChe168Car, checkChe168PublicPage } from './lib/che168-public-check.mjs';
+import { buildVerifiedChe168Car, checkChe168PublicPage, createChe168DetailPageProvider } from './lib/che168-public-check.mjs';
+import { checkChe168CompactPage } from './lib/che168-compact-check.mjs';
 import { acceptsChe168ListTail, assertChe168Running, collectChe168ListPage, collectChe168Snapshots, inspectChe168ListResponse, planChe168Snapshot, retryChe168ListPage, selectChe168ImportQueues } from "./lib/che168-snapshot.mjs";
 import { canCompleteWithProblems, CHE168_CIRCLE_PROBLEM_LIMIT } from "./lib/circle-completion.mjs";
 import { writeChe168ListSnapshot, writeChe168Observations } from './lib/che168-write.mjs';
@@ -1186,13 +1187,23 @@ async function writeDiscoveries() {
 // never authorize a sale (and irreversible sold-photo cleanup).
 const detailProblems = new Map();
 const checkIdentityPattern = che168IdentityGuard();
-let publicDetailPage = null;
+const getPublicDetailPage = createChe168DetailPageProvider();
+let compactDetailChecked = 0;
+let compactDetailConclusive = 0;
 let publicDetailChecked = 0;
 let publicDetailConclusive = 0;
 let catalogChanged = false;
-async function checkDetail(externalId) {
+async function checkDetail(externalId, { requireCar = false } = {}) {
   if (!await reserveSourceRead()) return { verdict: 'unknown', reason: 'stopped' };
-  if (!publicDetailPage || publicDetailPage.isClosed()) publicDetailPage = await context.newPage();
+  compactDetailChecked += 1;
+  const compact = await checkChe168CompactPage(page, externalId, { requireCar });
+  if (compact) {
+    compactDetailConclusive += 1;
+    detailProblems.delete(String(externalId));
+    return compact;
+  }
+  if (!await reserveSourceRead()) return { verdict: 'unknown', reason: 'stopped' };
+  const publicDetailPage = await getPublicDetailPage(context);
   publicDetailChecked += 1;
   const result = await checkChe168PublicPage(publicDetailPage, externalId);
   if (stopped && result.verdict === 'unknown') return { verdict: 'unknown', reason: 'stopped' };
@@ -1205,14 +1216,14 @@ async function checkDetail(externalId) {
 }
 
 async function addNewCar(externalId, fromSnapshot = false) {
-  const result = await checkDetail(externalId);
+  const result = await checkDetail(externalId, { requireCar: true });
   checkIdentityPattern(result, externalId);
   await noteAnswer(result.verdict !== 'unknown');
   if (result.verdict === 'sold') return 'rejected';
   if (result.verdict === 'unknown') return 'failed';
   let car;
   try {
-    car = buildVerifiedChe168Car(result);
+    car = result.car || buildVerifiedChe168Car(result);
   } catch (error) {
     detailProblems.set(externalId, { externalId, reason: 'invalid-specifications', code: error.code, attemptedAt: result.attemptedAt });
     return 'failed';
@@ -1419,7 +1430,7 @@ async function runListSnapshot(brands, ourPricesByBrand) {
   // Conflicting quotes keep their old price; unmapped brands lack coverage.
   const remainingListings = counts.hiddenPrice;
   const problems = remainingListings + addFailed;
-  const detailLayerUnavailable = publicDetailChecked > 0 && publicDetailConclusive === 0;
+  const detailLayerUnavailable = compactDetailChecked > 0 && compactDetailConclusive + publicDetailConclusive === 0;
   const circleClosed = !detailLayerUnavailable && canCompleteWithProblems({
     problems, problemLimit: CHE168_CIRCLE_PROBLEM_LIMIT, incompleteLists: skipped.size > 0 || counts.unmapped > 0,
   });
@@ -1430,7 +1441,8 @@ async function runListSnapshot(brands, ourPricesByBrand) {
     scope: scopedSnapshot ? 'brands' : 'catalog', dryRun, verifyAllDetails: false, mode: 'list-snapshot',
     circleRound: cursor.round, circleClosed,
     checkedThisRun: updates.length, skippedProblemListings: problems, remainingListings, addFailed,
-    added, reactivated, sold: 0, remainingActive, ...counts, pricedByLists, publicDetailChecked, publicDetailConclusive,
+    added, reactivated, sold: 0, remainingActive, ...counts, pricedByLists,
+    compactDetailChecked, compactDetailConclusive, publicDetailChecked, publicDetailConclusive,
     detailLayerUnavailable, listPages, sourceRequests, detailProblems: [...detailProblems.values()],
   };
   if (!dryRun && !scopedSnapshot) {
@@ -1742,7 +1754,7 @@ async function refresh() {
         WHERE source='Che168' AND status IN ('active','skipped') AND ${PENDING_CYCLE_SQL} ${unverifiedSql}`,
       [cursor.startedAt])).rows[0].n;
   totals.addFailed = failedDiscoveries.size;
-  const detailLayerUnavailable = publicDetailChecked > 0 && publicDetailConclusive === 0;
+  const detailLayerUnavailable = compactDetailChecked > 0 && compactDetailConclusive + publicDetailConclusive === 0;
   const { complete: circleClosed, cursor: nextCursor } = finishRefreshCycle(cursor, {
     remainingListings, remainingBrands, stopped,
     unresolvedListings: unknown, failedNewListings: totals.addFailed,
@@ -1807,6 +1819,8 @@ async function refresh() {
     estimateOnly: stats.estimateOnly,
     unchanged: stats.unchanged,
     detailChecked,
+    compactDetailChecked,
+    compactDetailConclusive,
     publicDetailChecked,
     publicDetailConclusive,
     detailLayerUnavailable,
@@ -1864,6 +1878,10 @@ try {
     verificationVersion: CHE168_VERIFICATION_VERSION,
     failureCode: error.code,
     diagnostic: error.diagnostic,
+    compactDetailChecked,
+    compactDetailConclusive,
+    publicDetailChecked,
+    publicDetailConclusive,
     detailProblems: [...detailProblems.values()],
     circleClosed: false,
     stoppedEarly: stopped && !budgetSpent,

@@ -7,6 +7,22 @@ export const CHE168_SOLD_MESSAGE = 'This vehicle has already been sold. You can 
 export const CHE168_ACTIVE_TITLE = '[data-detail-title]:visible';
 export const CHE168_DETAIL_READY = `${CHE168_ACTIVE_TITLE}, [class*="SoldOut_noDataTitle"]:visible`;
 
+export function createChe168DetailPageProvider(maxChecksPerPage = 250) {
+  let page;
+  let checks = 0;
+  return async context => {
+    if (!page || page.isClosed() || page.context() !== context || checks >= maxChecksPerPage) {
+      // Playwright retains network objects under the page across navigations.
+      // Closing the tab releases those objects while keeping the browser session.
+      if (page && !page.isClosed()) await page.close();
+      page = await context.newPage();
+      checks = 0;
+    }
+    checks += 1;
+    return page;
+  };
+}
+
 export function verifyChe168Observation(externalId, { url, status, scripts, active, soldHeading, soldMessage }) {
   const expectedUrl = che168DetailUrl(externalId);
   if (!expectedUrl || status !== 200 || url !== expectedUrl) return { verdict: 'unknown', reason: 'public-response-unverified', status };

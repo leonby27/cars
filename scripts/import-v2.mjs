@@ -30,7 +30,8 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { extractChe168ListPayload } from "./lib/che168-parser.mjs";
 import { ICE_IMPORT_MIN_YEAR, IMPORT_BRANDS, IMPORT_MIN_YEAR, MAX_LANDED_USD, canonicalImportBrand, importPolicyViolation, isAbovePriceCeiling } from "../config/import-policy.mjs";
-import { buildVerifiedChe168Car, checkChe168PublicPage } from './lib/che168-public-check.mjs';
+import { buildVerifiedChe168Car, checkChe168PublicPage, createChe168DetailPageProvider } from './lib/che168-public-check.mjs';
+import { checkChe168CompactPage } from './lib/che168-compact-check.mjs';
 import { writeChe168Observations } from './lib/che168-write.mjs';
 import { quarantineListing } from './lib/catalog-quarantine.mjs';
 import { che168IdentityGuard } from './lib/che168-integrity.mjs';
@@ -497,7 +498,8 @@ try {
       burstRequests = 0;
       consecutiveFailures = 0;
     };
-    const worker = async (workerPage) => {
+    const worker = async () => {
+      const getPublicDetailPage = createChe168DetailPageProvider();
       while (accepted.length < limit) {
         if (outOfTime()) {
           if (!timeoutReported) { timeoutReported = true; console.warn(`[time] отведённые ${maxMinutes} мин вышли — дописываем набранное и заканчиваем`); }
@@ -516,9 +518,10 @@ try {
         }
         const candidate = candidates[cursor++];
         try {
-          const result = await checkChe168PublicPage(workerPage, candidate.externalId);
+          const compact = await checkChe168CompactPage(page, candidate.externalId, { requireCar: true });
+          const result = compact || await checkChe168PublicPage(await getPublicDetailPage(context), candidate.externalId);
           detailReads += 1;
-          burstRequests += 1;
+          burstRequests += compact ? 1 : 2;
           if (result.verdict !== 'alive') await hideUnverifiedRepair(candidate.externalId, result);
           checkIdentityPattern(result, candidate.externalId);
           if (result.verdict === 'unknown') {
@@ -544,7 +547,7 @@ try {
             reject('source-sold', candidate.externalId);
             continue;
           }
-          const car = buildVerifiedChe168Car(result);
+          const car = result.car || buildVerifiedChe168Car(result);
           if (!car) {
             reject("detail page lacks required structured fields or gallery", candidate.externalId);
             continue;
@@ -598,10 +601,9 @@ try {
       await extra.goto("https://global.che168.com/en", { waitUntil: "domcontentloaded", timeout: 60_000 });
       return extra;
     }))];
-    const workerPages = await Promise.all(Array.from({ length: concurrency }, () => context.newPage()));
     await Promise.all([
       discover().finally(() => { discovering = false; }),
-      ...workerPages.map(worker),
+      ...Array.from({ length: concurrency }, worker),
     ]);
     await checkpoint(true);
     console.log(JSON.stringify(report({ finishedAt: new Date().toISOString(), final: true, resultingCount: catalogById.size, candidates: candidates.length }), null, 2));
