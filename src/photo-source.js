@@ -112,7 +112,7 @@ export function socialPhotoHref(source, { origin = "", width = 1080 } = {}) {
 // произвольной миниатюры. Затем оригинал и сохранённое превью. Каждый адрес
 // пробуем один раз; сбрасываем srcset, чтобы браузер не выбрал сломанную версию.
 export function retryVehiclePhoto(image, source, options) {
-  if (!source) return;
+  if (!source) return false;
   const key = JSON.stringify([source, options?.mirrorOrigin || ""]);
   if (image.dataset.photoRetrySource !== key) {
     image.dataset.photoRetrySource = key;
@@ -128,10 +128,11 @@ export function retryVehiclePhoto(image, source, options) {
   ])];
   const fallback = candidates.find((href) => href && !tried.has(href));
   image.dataset.photoRetryTried = JSON.stringify([...tried]);
-  if (!fallback) return;
+  if (!fallback) return false;
   tried.add(fallback);
   image.dataset.photoRetryTried = JSON.stringify([...tried]);
   image.removeAttribute("srcset");
   image.removeAttribute("sizes");
   image.src = fallback;
+  return true;
 }

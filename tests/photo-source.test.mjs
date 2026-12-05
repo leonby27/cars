@@ -83,13 +83,13 @@ const mockImage = (src, srcset) => {
 
 test("миниатюра пробует размер объявления, затем оригинал, без циклов", () => {
   const image = mockImage(vehiclePhotoHref(source, 600), `${vehiclePhotoHref(source, 1400)} 2x`);
-  retryVehiclePhoto(image, source);
+  assert.equal(retryVehiclePhoto(image, source), true);
   assert.equal(image.attrs.src, vehiclePhotoHref(source));
   assert.equal(image.attrs.srcset, undefined);
   assert.equal(image.attrs.sizes, undefined);
   retryVehiclePhoto(image, source);
   assert.equal(image.attrs.src, vehiclePhotoHref(source, "original"));
-  retryVehiclePhoto(image, source);
+  assert.equal(retryVehiclePhoto(image, source), false);
   assert.equal(image.attrs.src, vehiclePhotoHref(source, "original"));
 });
 

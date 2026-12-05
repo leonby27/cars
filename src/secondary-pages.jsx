@@ -2820,6 +2820,47 @@ function VehicleFaq({ car, navigate }) {
   );
 }
 
+function GalleryThumbnail({ source, alt = "" }) {
+  const src = imageSource(source, IMAGE_WIDTH_THUMB);
+  const imageRef = useRef(null);
+  const retryTimer = useRef(null);
+  const retriedPreview = useRef(false);
+  const [status, setStatus] = useState("idle");
+
+  const recover = useCallback((image) => {
+    if (retryTimer.current !== null) return;
+    setStatus("retrying");
+    if (!retriedPreview.current) {
+      // Прокси может временно вернуть 503. Даём ему время освободить слоты
+      // и повторяем компактный кадр с новым ключом браузерного кэша.
+      retryTimer.current = window.setTimeout(() => {
+        retryTimer.current = null;
+        retriedPreview.current = true;
+        const retryUrl = new URL(src, document.baseURI);
+        retryUrl.searchParams.set("gallery-retry", "1");
+        image.src = retryUrl.href;
+      }, 2000 + Math.random() * 1000);
+    } else if (!retryWithFullImage({ currentTarget: image }, source)) {
+      setStatus("unavailable");
+    }
+  }, [source, src]);
+
+  useEffect(() => {
+    // У серверной миниатюры ошибка могла случиться ещё до подписки React.
+    const image = imageRef.current;
+    if (image?.currentSrc && image.complete && image.naturalWidth === 0) recover(image);
+    return () => {
+      window.clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    };
+  }, [recover]);
+
+  if (!src || status === "unavailable") return <span className="gallery-thumb-unavailable" aria-hidden="true"><Images size={17} /></span>;
+  return <img ref={imageRef} src={src} alt={alt} loading="lazy" fetchPriority="low" decoding="async"
+    style={status === "retrying" ? { visibility: "hidden" } : undefined}
+    onLoad={() => setStatus("idle")} onError={(event) => recover(event.currentTarget)} />;
+}
+
 function GalleryModal({ car, images, initialIndex, onClose }) {
   const imageRefs = useRef([]);
   const thumbRefs = useRef([]);
@@ -2932,7 +2973,7 @@ function GalleryModal({ car, images, initialIndex, onClose }) {
               aria-label={`Перейти к фото ${index + 1}`}
               aria-current={activeIndex === index ? "true" : undefined}
             >
-              <img src={imageSource(image, IMAGE_WIDTH_THUMB)} alt="" loading="lazy" fetchPriority="low" decoding="async" onError={(event) => retryWithFullImage(event, image)} />
+              <GalleryThumbnail source={image} />
             </button>
           ))}
         </aside>
@@ -3393,7 +3434,7 @@ function ActiveVehicleGallery({ car }) {
             <button key={`${image}-${index}`} className={active === index ? "active" : ""} onMouseEnter={() => selectImage(index)} onClick={() => selectImage(index)} aria-label={`Показать фото ${index + 1}`}>
               {/* Подпись для поиска по картинкам: большой кадр в разметке один, остальные
                   фото машины робот находит только здесь. Имя кнопки даёт aria-label. */}
-              <img src={imageSource(image, IMAGE_WIDTH_THUMB)} alt={`${car.title}, фото ${index + 1}`} loading="lazy" fetchPriority="low" decoding="async" onError={(event) => retryWithFullImage(event, image)} />
+              <GalleryThumbnail source={image} alt={`${car.title}, фото ${index + 1}`} />
             </button>
           ))}
         </div>
