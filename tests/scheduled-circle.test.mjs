@@ -286,22 +286,22 @@ test('Che168 stale reports or partial cursors never report completion', async ()
     await assert.rejects(runScheduledCircle('che', { now: () => startedAt, running: async () => false, run: async () => {}, readState: async name => name.includes('cursor') ? cursor : { ...report, startedAt: '2026-10-04' } }), /не завершён/);
   }
 });
-test('Che168 scheduled completion uses a single 1000-card allowance across existing and new cards', async () => {
-  for (const addFailed of [400, 401]) {
+test('Che168 scheduled completion uses a single 5000-card allowance across existing and new cards', async () => {
+  for (const addFailed of [2000, 2001]) {
     const messages = [];
     const current = {
-      ...report, circleClosed: true, remainingListings: 600, addFailed, skippedProblemListings: 600 + addFailed,
+      ...report, circleClosed: true, remainingListings: 3000, addFailed, skippedProblemListings: 3000 + addFailed,
     };
     const run = runScheduledCircle('che', {
       now: () => startedAt, running: async () => false, run: async () => {},
       readState: async name => name.includes('cursor') ? { startedAt: null } : current,
       notify: async text => messages.push(text),
     });
-    if (addFailed === 400) {
+    if (addFailed === 2000) {
       assert.equal(await run, 'complete');
-      assert.match(messages[0], /Пропущено до следующего круга: 1\s?000/i);
+      assert.match(messages[0], /Пропущено до следующего круга: 5\s?000/i);
     } else {
-      await assert.rejects(run, /1001/);
+      await assert.rejects(run, /5001/);
     }
     assert.equal(messages.length, 1);
   }

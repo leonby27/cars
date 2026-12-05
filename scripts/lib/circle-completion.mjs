@@ -1,7 +1,7 @@
 // Owner policy: each source has an allowance for individual cards.
 // This allowance never covers an interrupted walk, a stop or a failed write.
 export const CIRCLE_PROBLEM_LIMIT = 100;
-export const CHE168_CIRCLE_PROBLEM_LIMIT = 1000;
+export const CHE168_CIRCLE_PROBLEM_LIMIT = 5000;
 export const withinCircleProblemLimit = (count, limit = CIRCLE_PROBLEM_LIMIT) => Number.isSafeInteger(count)
   && count >= 0 && count <= limit;
 

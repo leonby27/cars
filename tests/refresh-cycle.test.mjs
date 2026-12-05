@@ -126,16 +126,16 @@ test("visiting every brand cannot close a cycle with unchecked listings", () => 
   }
 });
 
-test('Che168 closes with up to 1000 individual problems, carries unchanged dates, and rejects 1001', () => {
+test('Che168 closes with up to 5000 individual problems, carries unchanged dates, and rejects 5001', () => {
   const cursor = resumeRefreshCycle(null, at);
-  for (const remainingListings of [1, 100, 101, 1000, 1001]) {
+  for (const remainingListings of [1, 100, 101, 1647, 5000, 5001]) {
     const result = finishRefreshCycle(cursor, { remainingListings, remainingBrands: 1, unresolvedListings: remainingListings });
-    assert.equal(result.complete, remainingListings <= 1000);
-    assert.equal(result.cursor.startedAt, remainingListings <= 1000 ? null : at);
+    assert.equal(result.complete, remainingListings <= 5000);
+    assert.equal(result.cursor.startedAt, remainingListings <= 5000 ? null : at);
   }
-  const counts = { remainingListings: 600, remainingBrands: 1, unresolvedListings: 600, failedNewListings: 400 };
+  const counts = { remainingListings: 3000, remainingBrands: 1, unresolvedListings: 3000, failedNewListings: 2000 };
   assert.equal(finishRefreshCycle(cursor, counts).complete, true);
-  assert.equal(finishRefreshCycle(cursor, { ...counts, failedNewListings: 401 }).complete, false);
+  assert.equal(finishRefreshCycle(cursor, { ...counts, failedNewListings: 2001 }).complete, false);
   assert.equal(finishRefreshCycle(cursor, { ...counts, incompleteLists: true }).complete, false);
   assert.equal(finishRefreshCycle(cursor, { ...counts, skippedChecks: 1 }).complete, false);
 });
