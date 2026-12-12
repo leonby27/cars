@@ -4,7 +4,7 @@ import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {once} from 'node:events';
-import {pool,DATABASE_URL,withTransaction} from '../server/db.mjs';
+import {pool,DATABASE_URL,withPricingTransaction} from '../server/db.mjs';
 import {upsertCar} from '../server/repository.mjs';
 import {readJson,writeJson} from './lib/guazi-pilot-io.mjs';
 import {estimateLandedCost} from '../src/pricing.js';
@@ -33,7 +33,7 @@ try{
    const car=e.car;if(car?.source!=='Guazi'||car.id!==`guazi-${e.id}`||car.priceBasis!=='FOB'||car.fobPort!=='Horgos'||!Number.isFinite(estimateLandedCost(car).totalUsd))throw Error('Invalid imported car');
    if(!state.received[e.id]){
     await writeJson(path.join(out,'accepted',e.id+'.json'),car);
-    await withTransaction(c=>upsertCar(car,c));
+    await withPricingTransaction(c=>upsertCar(car,c));
     state.received[e.id]={at:new Date().toISOString(),brand:car.brand};
     await emit({event:'imported',id:car.id,brand:car.brand,fobPriceUsd:car.fobPriceUsd,count:Object.keys(state.received).length});await save();
    }

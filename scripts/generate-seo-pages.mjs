@@ -1268,6 +1268,10 @@ async function readLiveCatalog() {
   let pool = null;
   try {
     ({ pool } = await import("../server/db.mjs"));
+    if (!process.env.ABCARS_BUILD_RATES) {
+      const { loadRates } = await import("../server/exchange-rates.mjs");
+      await loadRates(pool);
+    }
     const {catalogDataRevision} = await import('./lib/catalog-data-revision.mjs');
     const startDataRevision = await metrics.measure('revision-before', () => catalogDataRevision(pool));
     const { getModelFacts, listCars, marketPriceSnapshot, modelSummary, sectionStats } = await import("../server/repository.mjs");

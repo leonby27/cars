@@ -26,6 +26,15 @@ import { assignPartnerLead, authenticatePartner, createPartnerRegistrationReques
 import { checkRateLimit, clientAddress } from "./rate-limit.mjs";
 import { normalizeNewsletterEmail, subscribeToNewsletter, validNewsletterEmail } from "./newsletter.mjs";
 
+import { currentRates } from "../src/exchange-rates.js";
+import { embedRates, rateReader } from "./exchange-rates.mjs";
+
+export const refreshRates = rateReader(pool, () => {
+  clearCatalogCaches();
+  clearPriceRatingCache();
+  clearMarketComparisonCache();
+});
+
 const allowedImageSource = (source) => { try { imageUrl(source.href); return true; } catch { return false; } };
 
 const gzipAsync = promisify(gzip);
@@ -77,6 +86,9 @@ const seoPageCache = { "cache-control":"public, max-age=0, s-maxage=600, stale-w
 // возвращают точечно, конкретному адресу, а не всем.
 const json = async (response, status, payload, headers = {}) => {
   const responseHeaders = { "content-type":"application/json; charset=utf-8", "cache-control":"no-store", ...headers };
+  if (status === 200 && response.req?.url?.startsWith("/api/cars")) {
+    responseHeaders["x-abcars-rates"] = JSON.stringify(currentRates);
+  }
   if (status === 204) {
     response.writeHead(status, responseHeaders);
     return response.end();
@@ -93,7 +105,7 @@ const json = async (response, status, payload, headers = {}) => {
 // Страницы для поисковика отдаются HTML, а не JSON: то же сжатие, но свой тип и свой кэш.
 const html = async (response, status, markup, headers = {}) => {
   const responseHeaders = { "content-type":"text/html; charset=utf-8", "cache-control":"no-store", ...headers };
-  let body = Buffer.from(markup, "utf8");
+  let body = Buffer.from(embedRates(markup, currentRates), "utf8");
   if (body.length >= compressFromBytes && acceptsGzip(response)) {
     body = await gzipAsync(body);
     responseHeaders["content-encoding"] = "gzip";
@@ -357,6 +369,9 @@ export async function handleApiRequest(request, response) {
       if (!lead) return json(response, 404, { error:"lead_not_found" });
       const result = await assignPartnerLead(lead, body.partnerId, body.note || "");
       return json(response, result.error === "partner_not_found" ? 404 : result.error ? 400 : 200, result);
+    }
+    if (request.method === "GET" && url.pathname === "/api/rates") {
+      return json(response, 200, currentRates);
     }
     if (request.method === "GET" && url.pathname === "/api/health") {
       // Без пароля — только «сайт жив» и размер каталога. Очередь задач, состояние

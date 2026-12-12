@@ -1,8 +1,8 @@
 [Unit]
-Description=Курсы НБРБ дважды в месяц, до актуализации каталога
+Description=Курсы НБРБ ежедневно
 
 [Timer]
-OnCalendar=*-*-01,16 00:30:00
+OnCalendar=*-*-* 07:10:00 Europe/Minsk
 Persistent=true
 RandomizedDelaySec=300
 

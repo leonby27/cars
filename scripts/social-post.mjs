@@ -21,6 +21,7 @@
 // одинаково работает и на сервере, и с ноутбука.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { applyResponseRates } from "../src/exchange-rates.js";
 import { estimateLandedCost, usdToByn } from "../src/pricing.js";
 import { buildPostText, carNumber, carPageUrl, pickPhotos } from "./lib/social-card.mjs";
 import { publishToInstagram, publishToTelegram, publishToThreads, refreshSocialTokens, remainingQuota } from "./lib/social.mjs";
@@ -77,6 +78,7 @@ async function loadCar() {
     try {
       const response = await fetch(`${base}/api/cars/${carId}`);
       if (!response.ok) { failures.push(`${base}: ответ ${response.status}`); continue; }
+      applyResponseRates(response);
       const payload = await response.json();
       const car = payload?.car || payload?.item || payload;
       if (car?.id) return car;

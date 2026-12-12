@@ -18,6 +18,7 @@
 // под ключ.
 //
 // Запуск: `npm run db:respec` (посмотреть без записи — `npm run db:respec -- --dry-run`).
+import { loadRates } from "../server/exchange-rates.mjs";
 import { pool } from "../server/db.mjs";
 import { normalizeCar, vehicleSpecifications } from "../server/repository.mjs";
 import { estimateLandedCost } from "../src/pricing.js";
@@ -30,6 +31,7 @@ const limit = Number(args.get("limit") || 0);
 // Берём только живые объявления, у которых характеристики пусты, а исходные строки
 // сохранены. Снятые с продажи не трогаем вовсе, а машины, заведённые до перехода на
 // русскую версию, под условие не попадают — у них всё на месте.
+await loadRates(pool);
 const { rows } = await pool.query(`
   SELECT l.id, l.source_payload
     FROM listings l

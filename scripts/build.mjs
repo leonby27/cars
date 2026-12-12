@@ -16,7 +16,9 @@ if (process.env.SEO_CARS_FROM_DB === '1' || process.env.ABCARS_REUSE_CATALOG ===
   const finish = metrics.start('catalog-revision');
   const {pool} = await import('../server/db.mjs');
   try {
-    process.env.ABCARS_CATALOG_REVISION = await catalogDataRevision(pool);
+    process.env.ABCARS_CATALOG_REVISION = await catalogDataRevision(pool, rates => {
+      process.env.ABCARS_BUILD_RATES = JSON.stringify(rates);
+    });
     finish();
   } catch (error) {
     finish(1);

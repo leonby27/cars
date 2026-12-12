@@ -146,7 +146,7 @@ test("production selects the complete snapshot before the legacy detail pass and
   assert.match(source, /if \(useListSnapshot\) return runListSnapshot\(brandsToWalk, ourPricesByBrand\);[\s\S]*await checkPendingListings\(ourRows,/);
   assert.ok(source.indexOf("state.plan = planChe168Snapshot") < source.indexOf("await writeChe168ListSnapshot(db"));
   assert.match(source, /remainingListings, remainingBrands, stopped/);
-  assert.match(source, /await withTransaction/);
+  assert.match(source, /await withPricingTransaction/);
   assert.match(source, /if \(!ids.has\(brand\)\) ids.set/);
 });
 

@@ -9,7 +9,7 @@ if (knownBase) {
   try {
     // No rename detection: both the old and new paths must be classified.
     files = execFileSync('git',['diff','--no-renames','--name-only','-z',before,after],{encoding:'utf8'}).split('\0').filter(Boolean);
-    // Nightly jobs intentionally keep rates/quota dirty in Git. Cache fingerprints
+    // Legacy checkouts may still have local pricing and quota edits. Cache fingerprints
     // compare their actual contents with the last build; dirty alone is not a change.
     files.push(...execFileSync('git',['diff','--name-only','-z','HEAD'],{encoding:'utf8'}).split('\0')
       .filter(file=>file && !['src/pricing.js','src/ev-quota.js'].includes(file)));

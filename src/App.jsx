@@ -39,7 +39,8 @@ import { modelSlug } from "./model-slug.js";
 import { seededRandom, shuffleCars, varietyOrder } from "./car-variety.js";
 import { selectHomeFeed, isHomePriority, HOME_PRIORITY_SHARE } from "./home-feed.js";
 import { estimateLandedCost, usdToByn, usdToRub, sourcePriceOf, sourceCurrencySymbol } from "./pricing.js";
-import { chooseDecreePricing, chooseQuotaPricing, getPricingState, getServerPricingState, restorePricingChoice, subscribePricing } from "./pricing-state.js";
+import { applyResponseRates } from "./exchange-rates.js";
+import { notifyRateChange, chooseDecreePricing, chooseQuotaPricing, getPricingState, getServerPricingState, restorePricingChoice, subscribePricing } from "./pricing-state.js";
 import { evQuotaPricingAvailable, evQuotaState } from "./ev-quota.js";
 
 import { BODY_TYPES, normalizeBodyType } from "./body-types.js";
@@ -6564,7 +6565,11 @@ async function loadStaticCar(id, signal) {
 // Секундный сбой сервера или отказ защиты от наплыва (429) такого не заслуживает —
 // пробуем ещё раз молча, посетитель ничего не замечает.
 const fetchCarsJson = (url, signal) =>
-  fetchWithRetry(url, { signal }).then((response) => (response.ok ? response.json() : Promise.reject(new Error("api unavailable"))));
+  fetchWithRetry(url, { signal }).then(response => {
+    if (!response.ok) throw new Error("api unavailable");
+    if (applyResponseRates(response)) notifyRateChange();
+    return response.json();
+  });
 // Справочник фильтров спрашивают и поиск на главной, и блок популярных марок, причём
 // об одном и том же. Держим обещание по строке запроса: второй потребитель дожидается
 // первого ответа вместо того, чтобы отправлять свой.

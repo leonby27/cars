@@ -235,6 +235,7 @@ const knownIds = new Set(catalogById.keys());
 if (writeDatabase) {
   try {
     const { pool } = await import("../server/db.mjs");
+    await (await import("../server/exchange-rates.mjs")).loadRates(pool);
     const { rows } = await pool.query("SELECT id FROM listings");
     for (const row of rows) knownIds.add(row.id);
     console.log(`[skip] ${knownIds.size} listings already known (static + database)`);

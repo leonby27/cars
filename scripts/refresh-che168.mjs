@@ -41,6 +41,7 @@
 //   npm run refresh -- --detail-limit=500
 //   npm run refresh -- --pace=1200     # пауза каждого потока между запросами, мс
 //   npm run refresh -- --feeds=1 --brand-limit=2   # укороченный прогон для проверки
+import { loadRates } from "../server/exchange-rates.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -734,7 +735,7 @@ async function readListPage(params, label, retryPage, fingerprints = null) {
   });
 }
 
-const { pool, withTransaction, DATABASE_URL } = await import("../server/db.mjs");
+const { pool, withPricingTransaction, withTransaction, DATABASE_URL } = await import("../server/db.mjs");
 const runLock = new pg.Client({ connectionString: DATABASE_URL });
 let lockFailure;
 await runLock.connect();
@@ -748,6 +749,7 @@ runLock.on('error', error => {
   console.error('[lock] потеряно подключение блокировки Che168:', error.message);
 });
 // Запись новых машин: та же функция, которой пользуется пополнение каталога.
+await loadRates(pool);
 const { importCars, upsertCar, purgeExpiredSoldFavorites } = await import("../server/repository.mjs");
 // Use the database clock, which also writes last_checked_at. Persist BEFORE
 // checking any card; an abrupt exit then cannot lose the cycle boundary.
@@ -1236,7 +1238,7 @@ async function addNewCar(externalId, fromSnapshot = false) {
   if (stopped) return 'failed';
   if (!dryRun) {
     if (fromSnapshot) {
-      const saved = await withTransaction(async client => {
+      const saved = await withPricingTransaction(async client => {
         const current = await client.query("SELECT status FROM listings WHERE source='Che168' AND external_id=$1 FOR UPDATE", [externalId]);
         if (current.rows[0]?.status === 'active') return false;
         await upsertCar(car, client, { resetPriceBaseline: current.rowCount > 0 });
@@ -1373,7 +1375,13 @@ async function runListSnapshot(brands, ourPricesByBrand) {
   if (!progress.applied) {
     assertChe168Running(() => stopped);
     if (!dryRun) {
-      await withTransaction(async db => {
+      await withPricingTransaction(async db => {
+        // A saved plan may predate the current rates. Reprice the changed
+        // quotes under the same lock as the write, including resumed jobs.
+        const byId = new Map(rows.map(row => [row.id, row]));
+        for (const update of updates) {
+          if (update.outcome === 'price') update.est = landedTotal(byId.get(update.id), update.usd);
+        }
         await writeChe168ListSnapshot(db, updates, cursor.startedAt);
         assertChe168Running(() => stopped);
       });
@@ -1527,7 +1535,12 @@ async function refresh() {
       };
     });
     if (!dryRun) {
-      await withTransaction(client => writeChe168Observations(client, updates));
+      await withPricingTransaction(client => {
+        for (const [index, update] of updates.entries()) {
+          if (!update.sold) update.est = landedTotal(checks[index].row, update.usd);
+        }
+        return writeChe168Observations(client, updates);
+      });
       catalogChanged ||= updates.some(update => update.sold || update.changed || update.reactivated || update.estimateChanged);
     }
     for (const update of updates) {

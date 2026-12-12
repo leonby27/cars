@@ -16,6 +16,32 @@ import { holdQuotaChoice, isEvQuotaOver } from "./ev-quota.js";
 import { setPricingQuotaOver } from "./pricing.js";
 import { countersAfterAppReady } from "./counter-loader.js";
 
+import { applyRates, rateVersion } from "./exchange-rates.js";
+import { notifyRateChange } from "./pricing-state.js";
+
+async function syncRates(initial = false) {
+  try {
+    const embedded = initial && document.querySelector('meta[name="abcars-rates"]')?.content;
+    const before = rateVersion();
+    if (embedded) applyRates(JSON.parse(embedded));
+    else {
+      const response = await fetch("/api/rates", { cache: "no-store", signal: AbortSignal.timeout(3000) });
+      if (response.ok) applyRates(await response.json());
+    }
+    if (!initial && before !== rateVersion()) notifyRateChange();
+  } catch { /* Offline preview or a temporary outage: retain the last valid rates. */ }
+}
+const ratesReady = syncRates(true);
+let lastCheck = Date.now();
+function checkRates() {
+  if (!document.hidden && Date.now() - lastCheck >= 15 * 60_000) {
+    lastCheck = Date.now();
+    void syncRates();
+  }
+}
+document.addEventListener("visibilitychange", checkRates);
+setInterval(checkRates, 15 * 60_000);
+
 const root = document.getElementById("root");
 captureCatalogFallback(document, window.location);
 
@@ -140,4 +166,4 @@ const routeReady = usesSecondaryPage(routePath) ? loadSecondaryPages() : Promise
 const textReady = modelSlug ? loadModelText(modelSlug).catch(() => null)
   : blogSlug ? loadBlogText(blogSlug).catch(() => null)
   : isToolPath ? loadToolPageTexts().catch(() => null) : Promise.resolve();
-Promise.all([routeReady, textReady]).then(start);
+Promise.all([routeReady, textReady, ratesReady]).then(start);

@@ -7,12 +7,14 @@
 //
 // Тип решает, по какому правилу считается растаможка, поэтому вместе с ним
 // пересчитываем и цену под ключ.
+import { loadRates } from "../server/exchange-rates.mjs";
 import { normalizeChe168Energy } from "./lib/che168-parser.mjs";
 import { estimateLandedCost } from "../src/pricing.js";
 
 const dryRun = process.argv.includes("--dry-run");
 const { pool } = await import("../server/db.mjs");
 
+await loadRates(pool);
 const { rows } = await pool.query(`SELECT l.id, v.id AS vehicle_id, v.brand, v.model, v.powertrain, v.model_year,
     l.source_payload, l.estimated_total_usd
   FROM listings l JOIN vehicles v ON v.id = l.vehicle_id

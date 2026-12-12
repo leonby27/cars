@@ -84,7 +84,8 @@ if (!allowDb) {
 
 const { pool } = await import("../server/db.mjs");
 const {catalogDataRevision} = await import("./lib/catalog-data-revision.mjs");
-const feedDataRevision = await catalogDataRevision(pool);
+const { applyRates } = await import("../src/exchange-rates.js");
+const feedDataRevision = await catalogDataRevision(pool, applyRates);
 
 const escapeXml = (value) => String(value ?? "")
   .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")

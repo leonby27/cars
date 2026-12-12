@@ -1,5 +1,6 @@
 // Encar refresh reconciles complete brand lists, then opens returning cards.
 // Use --legacy-refresh for the former detail-based workflow.
+import { loadRates } from "../server/exchange-rates.mjs";
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EncarClient } from './lib/encar-client.mjs';
@@ -8,7 +9,7 @@ import { runEncarRefresh } from './lib/encar-refresh.mjs';
 import { ENCAR_MANUFACTURERS } from './lib/encar-parser.mjs';
 import { canonicalImportBrand, importPolicyViolation } from '../config/import-policy.mjs';
 import { sourceUsdRate } from '../src/pricing.js';
-import { pool, withTransaction } from '../server/db.mjs';
+import { pool, withPricingTransaction } from '../server/db.mjs';
 import { upsertEncarCar, writeEncarListSnapshot } from './lib/encar-write.mjs';
 import { refreshAfterManualCatalog } from './lib/sitemap-refresh.mjs';
 
@@ -39,6 +40,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, requestStop);
 
 try {
   if (!brands.length) throw new Error('Encar: ни одной поддерживаемой марки');
+  await loadRates(pool);
   const usdPerKrw = sourceUsdRate('KRW');
   if (!(usdPerKrw > 0)) throw new Error('Encar: курс воны не задан');
   const specs = await loadKoreaSpecs(path.join(ROOT, 'config', 'korea-specs'));
@@ -46,8 +48,8 @@ try {
   const client = new EncarClient({ pace, log, specs });
   await runEncarRefresh({
     client, db: pool,
-    upsert: (car, options) => withTransaction(db => upsertEncarCar(car, db, undefined, options)),
-    applySnapshot: (updates, options) => withTransaction(db => writeEncarListSnapshot(db, updates, options)),
+    upsert: (car, options) => withPricingTransaction(db => upsertEncarCar(car, db, undefined, options)),
+    applySnapshot: (updates, options) => withPricingTransaction(db => writeEncarListSnapshot(db, updates, { ...options, usdPerKrw: sourceUsdRate('KRW') })),
     listSnapshot: args.get('legacy-refresh') !== 'true' && detailLimit === 0,
     policyViolation: importPolicyViolation, canonicalBrand: canonicalImportBrand,
     brands, yearFrom, usdPerKrw, concurrency, detailLimit,

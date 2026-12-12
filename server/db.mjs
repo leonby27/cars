@@ -1,5 +1,6 @@
 import "../config/load-env.mjs";
 import pg from "pg";
+import { loadRates } from "./exchange-rates.mjs";
 import { SITE } from "../src/site-profile.js";
 import { resolveSiteProfile } from "../config/sites/index.mjs";
 import { databaseConfig } from "./database-config.mjs";
@@ -32,3 +33,13 @@ export async function withTransaction(callback) {
 }
 
 export const withSiteTransaction = withTransaction;
+
+// Hold the shared lock only for a write batch, never for network requests.
+// An importer that started before the daily refresh must use the new rates
+// when it resumes writing after publication.
+export function withPricingTransaction(callback) {
+  return withTransaction(async client => {
+    await loadRates(client, { lock: true });
+    return callback(client);
+  });
+}

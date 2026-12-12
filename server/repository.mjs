@@ -6,13 +6,14 @@ import { createInputAwareCache } from "./input-aware-cache.mjs";
 import { repairVerifiedDrive, driveConflicts } from "../src/vehicle-spec-integrity.js";
 import crypto from "node:crypto";
 import { canonicalImportName, uniquePhotos } from "../config/import-policy.mjs";
-import { pool, withTransaction } from "./db.mjs";
+import { pool, withPricingTransaction } from "./db.mjs";
 // Страна машины по имени источника: карточка говорит «из Кореи» для Encar и «из Китая»
 // для остальных, общие страницы — фразу сайта (см. src/origin.js).
 import { ORIGIN_SOURCES, originForSource, originFromParam } from "../src/origin.js";
 import { koreanListingId } from "../src/listing-id.js";
 import { notifyLead } from "./lead-notify.mjs";
 import { estimateMarketOffer } from "../src/markets/estimate-offer.js";
+import { currentRates, estimateKey } from "../src/exchange-rates.js";
 import { SITE } from "../src/site-profile.js";
 import { marketPriceStatsFromRowsAsync } from "./market-price-stats.mjs";
 import { searchTextWords, searchWordStem } from "../src/car-search-text.js";
@@ -92,8 +93,8 @@ export async function upsertCar(car, client = pool, { resetPriceBaseline = false
   const isChe168 = car.source === 'Che168' || String(car.id).startsWith('che168-');
   if (isChe168) {
     assertVerifiedChe168Car(car);
-    if (client === pool) return withTransaction(db => upsertCar(car, db, { resetPriceBaseline }));
   }
+  if (client === pool) return withPricingTransaction(db => upsertCar(car, db, { resetPriceBaseline }));
   const item = normalizeCar(car);
   // Distances can be fractional in source/spec data. PostgreSQL integer columns
   // store whole kilometres; keep the precise originals in source_payload/specs.
@@ -144,7 +145,7 @@ export async function importCars(cars, batchSize = 250) {
   }
   for (let offset = 0; offset < cars.length; offset += batchSize) {
     const batch = cars.slice(offset, offset + batchSize);
-    await withTransaction(async (client) => { for (const car of batch) await upsertCar(car, client); });
+    await withPricingTransaction(async (client) => { for (const car of batch) await upsertCar(car, client); });
   }
   return cars.length;
 }
@@ -798,12 +799,12 @@ const marketPriceRevision = async()=>{
     (SELECT count(*)::text || ':' || COALESCE(bit_xor(hashtextextended(listing_id,0)),0)::text
       FROM catalog_hidden_duplicates) AS visibility_revision`);
   const values=['listing_changed','sold_changed','vehicle_changed','source_changed'].map(key=>+new Date(rows[0]?.[key]||0));
-  return {key:`${values.join(':')}:${rows[0]?.visibility_revision}:${marketPriceRuleKey}`,changedAt:Math.max(...values)};
+  return {key:`${values.join(':')}:${rows[0]?.visibility_revision}:${marketPriceRuleKey}:${estimateKey(currentRates)}`,changedAt:Math.max(...values)};
 };
 let marketSeed;
 try {
   const saved = JSON.parse(readFileSync(marketStatsFile, "utf8"));
-  if (saved.version === 1 && Array.isArray(saved.normal) && Array.isArray(saved.refund50)) marketSeed = saved;
+  if (saved.inputRevision?.endsWith(":" + estimateKey(currentRates)) && saved.version === 1 && Array.isArray(saved.normal) && Array.isArray(saved.refund50)) marketSeed = saved;
 } catch { /* First build has no previous snapshot. */ }
 
 const marketStats = createInputAwareCache(async (revision) => {

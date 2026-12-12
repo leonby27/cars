@@ -11,6 +11,10 @@ export const subscribePricing = (listener) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
+export function notifyRateChange() {
+  state = { ...state };
+  listeners.forEach(listener => listener());
+}
 function update(patch) {
   const next = { ...state, ...patch };
   if (next.quotaOver === state.quotaOver && next.refund50 === state.refund50) return;

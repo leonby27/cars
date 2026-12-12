@@ -21,6 +21,7 @@ import { withoutTrackingParams } from "../src/tracking-params.js";
 import { readFile, stat } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { loadEntryServer } from "./app-render.mjs";
+import { rateVersion } from "../src/exchange-rates.js";
 import { renderWithApi } from "./api-replay.mjs";
 import { listCars } from "./repository.mjs";
 import { injectAppRoot } from "./root-inject.mjs";
@@ -109,7 +110,7 @@ export const dropHeadFaqIfRendered = (html, markup) => {
 // Cache meaningful search state, sharing HTML across advertising/analytics tags.
 export function createStaticPageRenderer({ readPage = pageFile, readHome = () => cachedFile(homeDataFile), loadEntry = loadEntryServer, renderApi = renderWithApi, getFacts = catalogFacts, now = () => new Date() } = {}) {
   const homes = new Map();
-  let previousFile, previousSaved, previousDay, bytes = 0;
+  let previousFile, previousSaved, previousSnapshot, bytes = 0;
   return async function renderStaticPage(rawPath, search = "") {
     const path = `/${String(rawPath || "").replace(/^\/+|\/+$/g, "")}`;
     if (!isStaticAppPath(path)) return null;
@@ -126,10 +127,10 @@ export function createStaticPageRenderer({ readPage = pageFile, readHome = () =>
     let extra = {}, template = file, meaningfulSearch = search;
     if (path === "/") {
       const saved = await readHome();
-      const day = new Date(Number(now()) + 3 * 3600 * 1000).toISOString().slice(0, 10);
-      if (file !== previousFile || saved !== previousSaved || day !== previousDay) {
+      const snapshot = rateVersion() + ":" + new Date(Number(now()) + 3 * 3600 * 1000).toISOString().slice(0, 10);
+      if (file !== previousFile || saved !== previousSaved || snapshot !== previousSnapshot) {
         homes.clear(); bytes = 0;
-        previousFile = file; previousSaved = saved; previousDay = day;
+        previousFile = file; previousSaved = saved; previousSnapshot = snapshot;
       }
       const params = withoutTrackingParams(search).toString();
       meaningfulSearch = params ? `?${params}` : "";

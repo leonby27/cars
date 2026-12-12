@@ -68,9 +68,6 @@ const fromPath = args.get("from") ? path.resolve(ROOT, args.get("from")) : null;
 // `--repair` перечитывает машины, заведённые до появления полной техкарты, и переписывает их.
 const repair = args.get("repair") === "true";
 
-const usdPerKrw = sourceUsdRate("KRW");
-if (!(usdPerKrw > 0)) throw new Error("курс воны не задан (src/pricing.js PRICING.krwBynPer1000)");
-
 const brands = Object.keys(ENCAR_MANUFACTURERS).filter((brand) => !brandFilter || brandFilter.includes(brand));
 const startedAt = new Date().toISOString();
 const log = (line) => console.log(`${new Date().toISOString().slice(11, 19)} ${line}`);
@@ -83,11 +80,15 @@ let pool = null;
 let controlId = null;
 if (writeDatabase) {
   ({ pool } = await import("../server/db.mjs"));
+  await (await import("../server/exchange-rates.mjs")).loadRates(pool);
   const { rows } = await pool.query("SELECT external_id, status, source_payload->>'sourceVehicleId' AS source_vehicle_id FROM listings WHERE source='Encar' ORDER BY last_checked_at DESC NULLS LAST");
   identity = createEncarImportIdentity(rows);
   controlId = rows.find(row => row.status === 'active')?.external_id || null;
   log(`[skip] в базе уже ${identity.knownIds.size} корейских объявлений`);
 }
+const usdPerKrw = sourceUsdRate("KRW");
+if (!(usdPerKrw > 0)) throw new Error("курс воны не задан (src/pricing.js PRICING.krwBynPer1000)");
+
 const { knownIds } = identity;
 
 const accepted = [];
@@ -149,10 +150,10 @@ async function writeBatch(final = false) {
   if (!fresh.length && !final) return;
   let databaseRows = null;
   if (writeDatabase && fresh.length) {
-    const { withTransaction } = await import('../server/db.mjs');
+    const { withPricingTransaction } = await import('../server/db.mjs');
     const { upsertEncarCar } = await import('./lib/encar-write.mjs');
     for (let offset = 0; offset < fresh.length; offset += 250) {
-      await withTransaction(async db => {
+      await withPricingTransaction(async db => {
         for (const car of fresh.slice(offset, offset + 250)) Object.assign(car, await upsertEncarCar(car, db));
       });
     }

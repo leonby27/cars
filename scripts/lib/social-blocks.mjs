@@ -13,6 +13,7 @@
 // Иначе уже проданная машина может остаться локально active и попасть в публикацию.
 // Цену считаем заново по полям production API и всегда без квоты (15% пошлина).
 import { carTitle } from "../../src/car-title.js";
+import { applyResponseRates } from "../../src/exchange-rates.js";
 import { estimateLandedCost, usdToByn } from "../../src/pricing.js";
 import { BLOG_POSTS } from "../../src/blog-posts.js";
 import { BLOG_SOCIAL } from "../../src/blog-social.js";
@@ -173,6 +174,7 @@ async function fetchLiveModel(brand, model) {
     const query = new URLSearchParams({ brand, model, sort:"price_asc", limit:String(PAGE_SIZE), offset:"0" });
     const response = await fetchCatalogResponse(`${CATALOG_ORIGIN}/api/cars?${query}`);
     if (!response.ok) throw new Error(`Каталог ${brand} ${model}: HTTP ${response.status}`);
+    applyResponseRates(response);
     const page = await response.json();
     if (!Array.isArray(page.items)) throw new Error(`Каталог ${brand} ${model}: неверный ответ API`);
     const cars = page.items.filter(isLiveAvailable).map(normalizeLiveCar);

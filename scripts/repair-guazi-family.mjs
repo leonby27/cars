@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { loadRates } from "../server/exchange-rates.mjs";
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
@@ -12,11 +13,12 @@ if (process.argv.slice(2).join(' ') !== '--run') {
   process.exit(process.argv.length > 2 ? 1 : 0);
 }
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { pool, withTransaction, DATABASE_URL } = await import('../server/db.mjs');
+const { pool, withPricingTransaction, DATABASE_URL } = await import('../server/db.mjs');
+await loadRates(pool);
 const { upsertCar } = await import('../server/repository.mjs');
 const controller = new AbortController();
 for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => controller.abort());
-const store = createGuaziRefreshStore({ pool, withTransaction, upsertCar, databaseUrl: DATABASE_URL,
+const store = createGuaziRefreshStore({ pool, withTransaction: withPricingTransaction, upsertCar, databaseUrl: DATABASE_URL,
   finalize: async () => {
     await promisify(execFile)(process.execPath, ['scripts/deduplicate-cross-source.mjs', '--apply'], { cwd: root, timeout: 300000 });
     await refreshAfterManualCatalog({ root });

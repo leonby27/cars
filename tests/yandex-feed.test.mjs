@@ -1,3 +1,4 @@
+import { fallbackRates } from "../src/exchange-rates.js";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -50,7 +51,7 @@ test("XML фида и описание используют топливо ис�
         if (!sql.includes("l.source_payload->>'sourceFuelType'")) throw new Error('Missing original fuel field');
         return { rows:${JSON.stringify(rows)} };
       }
-      return { rows:[{ revision:'fixture' }] };
+      return { rows:[{ revision:'fixture', rates:${JSON.stringify(fallbackRates)} }] };
     }, async end() {}
   };`);
   const loader = path.join(dir, "loader.mjs");

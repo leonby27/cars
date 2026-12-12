@@ -1,3 +1,4 @@
+import { currentRates } from "./exchange-rates.js";
 import "./site-profile.js";
 import { chinaTransitFor } from "./china-logistics.js";
 import { koreaTransitFor } from "./korea-logistics.js";
@@ -78,7 +79,6 @@ export const logisticsFor = (car) => LOGISTICS[car?.origin] || LOGISTICS[originF
 export const sourceCurrencyOf = (car) => String(car?.sourceCurrency || logisticsFor(car).currency).toUpperCase();
 
 export const PRICING = {
-  usdByn:3.0228, cnyBynPer10:4.5319, eurByn:3.2848, krwBynPer1000:2.2698, rubBynPer100:3.6688, rateDate:"12.12.2026",
   serviceByn:2000,
   // «Подбор и сопровождение» — ориентир: точную сумму называют после расчёта
   // конкретной машины. serviceFeeEnabled:false убирает строку и сумму из итога.
@@ -115,6 +115,14 @@ export const PRICING = {
   bigCarExtraUsd:LOGISTICS.china.bigCarExtraUsd,
   svhUsd:[100, 200], // разгрузка и склад временного хранения в Минске до выдачи — одинаково для всех стран
 };
+for (const name of Object.keys(currentRates)) {
+  Object.defineProperty(PRICING, name, {
+    enumerable: true,
+    get: () => currentRates[name],
+    set: value => { currentRates[name] = value; },
+  });
+}
+
 
 /** Цена продавца в его валюте: `sourcePrice`, а у старых записей — `chinaPrice`. */
 export const sourcePriceOf = (car) => Number(car?.sourcePrice ?? car?.chinaPrice) || 0;

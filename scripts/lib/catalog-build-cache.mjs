@@ -7,7 +7,7 @@ import { serialize, deserialize } from 'node:v8';
 const VERSION = 1;
 export const CATALOG_CACHE_MAX_AGE = 24 * 3600_000;
 
-// Hash the actual working files, including server-local rate updates. JSX/CSS
+// Hash the pricing rules and quota. Runtime rates are in catalogDataRevision. JSX/CSS
 // only render these inputs; data modules and build rules must match exactly.
 export function catalogRateKey(root) {
   const hash = createHash('sha256');
@@ -41,7 +41,7 @@ export function readCatalogBuildCache(file, key, { now = Date.now(), maxAge = CA
     const refused = reason => ({reason, metadata});
     if (saved.version !== VERSION || saved.key !== key) return refused('изменились правила подготовки данных');
     if (dataRevision && saved.dataRevision !== dataRevision) return refused('каталог изменился после подготовки снимка');
-    // BY price age is anchored to the rate date, already covered by the code key.
+    // BY price age is anchored to the rate date, covered by the catalog data revision.
     // A verified unchanged catalog does not expire merely because a day passed.
     if (dataRevision) maxAge = Infinity;
     if (!Number.isFinite(saved.createdAt) || saved.createdAt > now || now-saved.createdAt >= maxAge) return refused('сохранённые данные старше суток');

@@ -67,8 +67,8 @@ if [ -d .git ]; then
       && git diff --cached --quiet -- . ':(exclude)src/pricing.js' ':(exclude)src/ev-quota.js'; then
       git checkout -- src/pricing.js src/ev-quota.js 2>/dev/null || true
       git merge --ff-only "$target_rev"
-      /usr/local/bin/abcars-pricing.sh rates quota --no-build \
-        || echo "курс или квота не обновились — используются данные из репозитория"
+      /usr/local/bin/abcars-pricing.sh quota --no-build \
+        || echo "квота не обновилась — используются данные из репозитория"
       pricing_refreshed=1
     else
       echo "git pull не прошёл из-за других локальных изменений; выкладка остановлена"
