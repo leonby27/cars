@@ -28,7 +28,6 @@ import { findBlogPost } from "../src/blog-posts.js";
 import { BLOG_TEXTS } from "../src/blog-texts.js";
 import { findToolPage } from "../src/tool-pages.js";
 import { TOOL_PAGE_TEXTS } from "../src/tool-page-texts.js";
-import { homeBootFromSnapshot } from "../src/home-boot.js";
 
 const clientDir = fileURLToPath(new URL("../dist/client/", import.meta.url));
 // Популярные модели и витрина главной: их считает сборка (generate-seo-pages) и кладёт

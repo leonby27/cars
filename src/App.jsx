@@ -6748,6 +6748,8 @@ export function App() {
   const partnerRequestId = /^\/partner\/requests\/([^/]+)$/.exec(contentPath)?.[1]?.toLowerCase();
   const partnerSection = contentPath === "/partner/notifications" ? "settings" : /^\/partner\/(settings|help)$/.exec(contentPath)?.[1];
   const partnerPage = contentPath === "/partner" || Boolean(partnerRequestId || partnerSection);
+  const [partnerLanding, setPartnerLanding] = useState(false);
+  const partnerCabinet = partnerPage && !partnerLanding;
   // Фон модального окна и загрузка его автомобиля используют один адрес.
   const dataPath = contentPath;
   const detailId = dataPath.startsWith("/cars/") ? dataPath.split("/")[2] : null;
@@ -6801,7 +6803,7 @@ export function App() {
     return () => media.removeEventListener("change", follow);
   }, []);
   const siteTheme = themeMode === "system" ? systemTheme : themeMode;
-  const theme = partnerPage && document.documentElement.dataset.partnerTheme === "dark" ? "dark" : siteTheme;
+  const theme = partnerCabinet && document.documentElement.dataset.partnerTheme === "dark" ? "dark" : siteTheme;
   const [cars, setCars] = useState(() => {
     // Карточка машины: данные уже в странице — рисуем сразу, не дожидаясь каталога.
     const bootCar = bootCarSync(targetId);
@@ -7480,22 +7482,19 @@ export function App() {
       setAuthPending(false);
     }
   };
-  // Ключ каталога. Обычно он равен адресу — так каждый раздел создаётся заново
-  // и читает свой фильтр. Но когда на раздел увёл фильтр самого каталога, ключ
-  // оставляем прежним: выдача уже та, что нужна, и пересоздание только мигало бы
-  // заглушками. Метку ставит каталог, а гасит её отрисовка ниже.
   // Раздел модели по адресу — из встроенных данных или запросом (см. useModelLanding).
   const modelLanding = useModelLanding(contentPath);
-  // Every selection query is part of the key; external links must adopt their own filters.
+  // Внутренний выбор фильтра сохраняет компонент. При возврате назад адрес
+  // может совпасть с начальным, поэтому новую выдачу отличаем по счётчику.
   const catalogPathKey = catalogLocationKey(contentPath, window.location.search);
-  const catalogKeyState = useRef({ pathKey: catalogPathKey, key: catalogPathKey });
+  const catalogKeyState = useRef({ pathKey: catalogPathKey, key: 0 });
   if (isCatalogPath(contentPath)) {
     const state = catalogKeyState.current;
     if (catalogFilterMoveTarget === catalogPathKey) {
       state.pathKey = catalogPathKey;
     } else if (state.pathKey !== catalogPathKey) {
       state.pathKey = catalogPathKey;
-      state.key = catalogPathKey;
+      state.key += 1;
     }
   }
   const catalogKey = catalogKeyState.current.key;
@@ -7544,7 +7543,7 @@ export function App() {
     ) : null;
   const page =
     partnerPage ? (
-      <Suspense fallback={<main className="app-loader" role="status" aria-label="Загрузка кабинета"><span className="app-loader-spinner" aria-hidden="true" /></main>}><PartnerPage navigate={navigate} requestId={partnerRequestId} section={partnerSection} SiteLogo={SiteLogo} SelectField={PartnerSelectField} CountrySelect={SelectField} signedOutFooter={<SiteFooter navigate={navigate} />} /></Suspense>
+      <Suspense fallback={<main className="app-loader" role="status" aria-label="Загрузка кабинета"><span className="app-loader-spinner" aria-hidden="true" /></main>}><PartnerPage navigate={navigate} requestId={partnerRequestId} section={partnerSection} SiteLogo={SiteLogo} SelectField={PartnerSelectField} CountrySelect={SelectField} onLandingChange={setPartnerLanding} FaqList={HomeFaqList} /></Suspense>
     ) : contentPath === "/analytics" ? (
       // Пока отдельный файл страницы едет по сети, показываем пустоту: страница
       // служебная, её открывают единицы, а ожидание — доли секунды.
@@ -7607,7 +7606,7 @@ export function App() {
      <AuthContext.Provider value={{ user, backend:authBackend }}>
       <ClientSeo path={path} car={findCarByListing(cars, detailId)} carPending={Boolean(detailId) && (loading || routeLoading || awaitingTarget)} landing={findCatalogLanding(path) || modelLanding.landing || modelLanding.provisional} />
       <div className={`app-content${contentPath === "/how-it-works" ? " service-video-shell service-video-header-active service-dark-region-active" : ""}`} data-starlight-enabled={STARLIGHT_ENABLED ? "" : undefined} onPointerMove={STARLIGHT_ENABLED ? moveStarlight : undefined} onPointerLeave={STARLIGHT_ENABLED ? (event) => fadeStarlight(event.currentTarget) : undefined} aria-hidden={authModalOpen ? "true" : undefined} inert={authModalOpen ? true : undefined}>
-        {!partnerPage && <Header
+        {!partnerCabinet && <Header
           navigate={navigate}
           onBack={contentPath !== "/" ? () => {
             if (window.history.length > 1 && window.history.state?.fromPath) {
@@ -7634,7 +7633,7 @@ export function App() {
           }}
         />}
         {page}
-        {!partnerPage && <SiteFooter navigate={navigate} />}
+        {!partnerCabinet && <SiteFooter navigate={navigate} />}
       </div>
       {authModalOpen && (
         <AuthModal

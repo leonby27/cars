@@ -5,6 +5,7 @@ import { pool } from "./db.mjs";
 import { handleApiRequest } from "./handler.mjs";
 import { expirePendingAnalyticsVisits, flushSiteRequests, loadSiteRequests } from "./analytics.mjs";
 
+const host = process.env.API_HOST || "0.0.0.0";
 const port = Number(process.env.API_PORT || 8787);
 const server = http.createServer(handleApiRequest);
 
@@ -44,7 +45,7 @@ server.on("error", (error) => {
     process.exit(1);
   }
   retries += 1;
-  setTimeout(() => server.listen(port, "0.0.0.0"), 250);
+  setTimeout(() => server.listen(port, host), 250);
 });
 
 // Память «с этого адреса недавно открывали сайт» переживает перезапуск через базу:
@@ -57,7 +58,7 @@ const siteRequestsTimer = setInterval(() => {
 }, SITE_REQUESTS_FLUSH_MS);
 siteRequestsTimer.unref();
 
-server.listen(port, "0.0.0.0", () => console.log(`${SITE.company.brand} API: http://127.0.0.1:${port}`));
+server.listen(port, host, () => console.log(`${SITE.company.brand} API: http://127.0.0.1:${port}`));
 
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);

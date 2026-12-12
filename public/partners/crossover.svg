@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 270" width="680" height="270">
+  <defs>
+    <linearGradient id="pearl" x2="0" y2="1">
+      <stop stop-color="#bec5cb"/><stop offset=".04" stop-color="#fff"/>
+      <stop offset=".25" stop-color="#d5dbe2"/><stop offset=".35" stop-color="#f9fafb"/>
+      <stop offset=".4" stop-color="#c5cbd1"/><stop offset=".44" stop-color="#f1f3f6"/>
+      <stop offset=".51" stop-color="#ccd1d9"/><stop offset=".74" stop-color="#9da5ae"/>
+      <stop offset=".88" stop-color="#e0e4ea"/><stop offset=".94" stop-color="#acb3bc"/>
+      <stop offset="1" stop-color="#5a626b"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2=".28" y2="1">
+      <stop stop-color="#8896a3"/><stop offset=".22" stop-color="#45515c"/>
+      <stop offset=".65" stop-color="#252e37"/><stop offset="1" stop-color="#111820"/>
+    </linearGradient>
+    <linearGradient id="chrome" x1=".1" x2=".9" y2="1">
+      <stop stop-color="#f4f6fd"/><stop offset=".42" stop-color="#737b87"/>
+      <stop offset=".58" stop-color="#ecf1f6"/><stop offset="1" stop-color="#7e8388"/>
+    </linearGradient>
+    <radialGradient id="floor">
+      <stop stop-opacity=".55"/><stop offset=".68" stop-opacity=".24"/><stop offset="1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="rubber">
+      <stop offset=".7" stop-color="#141519"/><stop offset=".81" stop-color="#33363a"/>
+      <stop offset=".93" stop-color="#232427"/><stop offset="1" stop-color="#0e1014"/>
+    </radialGradient>
+    <path id="spoke" fill="url(#chrome)" d="M-5-7-13-34Q-6-38 4-36L0-10 15-33 20-30 6-5Z"/>
+    <g id="wheel">
+      <circle r="50" fill="url(#rubber)" stroke="#12151a" stroke-width="2"/>
+      <circle r="38" fill="#12171b" stroke="url(#chrome)" stroke-width="2"/>
+      <circle r="26" fill="#494c51" stroke="#616971" stroke-width="2"/>
+      <circle r="23" fill="none" stroke="#1b1f26" stroke-width="3" stroke-dasharray="1 5"/>
+      <use href="#spoke"/><use href="#spoke" transform="rotate(72)"/>
+      <use href="#spoke" transform="rotate(144)"/><use href="#spoke" transform="rotate(216)"/>
+      <use href="#spoke" transform="rotate(288)"/>
+      <circle r="9" fill="#181c20" stroke="#8e979f" stroke-width="2"/>
+      <circle r="4" fill="url(#chrome)"/>
+    </g>
+    <path id="handle" d="M0 0h24a2.6 2.6 0 0 1 0 5H0a2.6 2.6 0 0 1 0-5" fill="#bdc4ca" stroke="#7d868f"/>
+  </defs>
+  <ellipse cx="340" cy="238" rx="340" ry="22" fill="url(#floor)"/>
+  <ellipse cx="146" cy="241" rx="75" ry="9" fill="url(#floor)"/>
+  <ellipse cx="532" cy="241" rx="75" ry="9" fill="url(#floor)"/>
+  <path fill="#161a1f" d="m55 150 559-17-2 57-30 20H90l-32-14Z"/>
+  <path fill="url(#pearl)" stroke="#89929d" d="M31 175q2-9 10-13l3-36q1-12 16-17 53-16 118-20l72-48q22-15 58-17 124-7 265 4l29 4 25 53 12 14-1 35q0 11 8 21l-1 23-10 12-46 9c1-39-21-66-57-66-34 0-57 27-57 64H203c0-38-24-64-57-64-36 0-59 27-57 66l-50-6Z"/>
+  <!-- Glazing, pillars and roof spoiler -->
+  <path fill="#181d23" d="m169 90 81-52q22-14 59-15 130-8 269 4l34 4-5 5-109-6-193-1q-32 0-49 14l-65 47Z"/>
+  <path fill="url(#glass)" stroke="#10151b" stroke-width="4" d="m208 88 58-42q11-9 37-10 126-6 244 2l25 3 28 41-183 6Z"/>
+  <path fill="#12181f" d="m350 34 20-2 1 57h-26Zm117 0 11 1 15 50h-13Zm104 6 36-4 20 48-30-1Z"/>
+  <path fill="#fff" opacity=".1" d="M285 41q128-9 267 1l14 3-287 18Z"/>
+  <path fill="none" stroke="#fff" stroke-width="2" d="M199 92q255 0 406-8"/>
+  <path fill="#242c34" d="M467 22q16-10 24-9l7 10Z"/>
+  <!-- Door seams and shoulder reflections -->
+  <path fill="#fff" opacity=".52" d="m59 111 164-12 338-7 57-4-36 11-253 10-158-3Z"/>
+  <path d="M213 90q-15 24-7 71l9 27h241q11-48 38-65l12-38M363 90q-9 38-3 98" fill="none" stroke="#848e98" stroke-width="1.2"/>
+  <path d="M219 180q63-15 240-13l-6 12Z" fill="#f3f6fa" opacity=".55"/>
+  <use href="#handle" x="318" y="106"/><use href="#handle" x="449" y="103"/>
+  <path d="M219 87h30l-7 8-20 1Z" fill="#171c23"/>
+  <path fill="url(#pearl)" stroke="#7d838b" d="M214 75q15-9 29 1l2 9h-33Z"/>
+  <path fill="#11161d" d="M211 83h34l-3 6h-26Z"/>
+  <!-- Lamps and lower trim -->
+  <path fill="#202830" d="m44 121 72-6-16 8-57 4Zm-1 17 26-4-5 21-23 4Z"/>
+  <path stroke="#effcff" stroke-width="3" d="m46 124 59-5m-57 24 15-2m-16 7 15-2"/>
+  <path fill="#341216" d="m571 104 68-7-1 18-40-3Z"/>
+  <path fill="#ff3333" d="m575 104 65-5-1 6-45 3Z"/>
+  <path fill="#20252b" d="m32 180 55 9 2 14-49-5Zm170 11h275l-1 12H202Zm390-8 53-11-8 22-48 8Z"/>
+  <path stroke="#e1e3e5" stroke-width="2" d="M213 198h254m132-6 30-7M41 190l39 6"/>
+  <path fill="none" stroke="#282e35" stroke-width="6" d="M88 199C84 112 205 113 204 199M474 199C472 112 594 113 590 199"/>
+  <use href="#wheel" x="146" y="190"/><use href="#wheel" x="532" y="190"/>
+</svg>

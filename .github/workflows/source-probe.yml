@@ -19,12 +19,17 @@ on:
         required: false
         default: "400"
 
+permissions:
+  contents: read
+
 jobs:
   probe:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -32,4 +37,8 @@ jobs:
       - run: npm i -D playwright@1.55.0 && npx playwright install --with-deps chromium
       # Экран виртуальный: источник узнаёт браузер без экрана и встречает его
       # проверкой «не робот» (проверено 27.08.2026).
-      - run: xvfb-run -a node scripts/source-probe.mjs --list="${{ inputs.list }}" --cap="${{ inputs.cap }}"
+      - name: Запустить замер
+        env:
+          PROBE_LIST: ${{ inputs.list }}
+          PROBE_CAP: ${{ inputs.cap }}
+        run: xvfb-run -a node scripts/source-probe.mjs --list="$PROBE_LIST" --cap="$PROBE_CAP"

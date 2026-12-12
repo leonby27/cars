@@ -13,7 +13,7 @@ import { getCar, relatedCarCandidates, soldListingVisible } from "./repository.m
 import { priceRating } from "./price-rating.mjs";
 import { publicCarWithoutReport } from "./report-access.mjs";
 import { appShell } from "./dist-files.mjs";
-import { createSeoRenderer, carRoute, listingNumber } from "./seo-render.mjs";
+import { createSeoRenderer, listingNumber } from "./seo-render.mjs";
 // Обзоры моделей весят больше мегабайта, поэтому этот модуль сам подключается только
 // по требованию — из обработчика запросов страницы машины. Обычные запросы к каталогу
 // его не загружают, а сборщик функции видит обе зависимости и точно их упакует.

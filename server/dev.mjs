@@ -22,7 +22,7 @@ let debounce = null;
 
 const start = () => {
   startedAt = Date.now();
-  child = spawn(process.execPath, [entry], { cwd: root, stdio: "inherit" });
+  child = spawn(process.execPath, [entry], { cwd: root, stdio: "inherit", env: { ...process.env, API_HOST: process.env.API_HOST || "127.0.0.1" } });
   child.on("exit", (code, signal) => {
     child = null;
     if (stopping) { process.exit(0); return; }

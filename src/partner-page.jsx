@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { PasswordField } from "./password-field.jsx";
 import { PhoneField } from "./phone-field.jsx";
 import { completePhoneNumber, phoneCountry, readPhoneInput } from "./phone-mask.js";
+import { PartnerHero, PartnerProgram } from "./partner-program.jsx";
 import { PartnerRegistrationModal } from "./partner-registration-modal.jsx";
 import { analyticsNoCountHref } from "./analytics-links.js";
 import { appHref } from "./app-href.js";
@@ -136,7 +137,7 @@ function PartnerHeaderMenu({ onLogout, loggingOut, logoutError }) {
   </details>;
 }
 
-export function PartnerPage({ navigate, requestId, section, SiteLogo, SelectField, CountrySelect, signedOutFooter }) {
+export function PartnerPage({ navigate, requestId, section, SiteLogo, SelectField, CountrySelect, onLandingChange, FaqList }) {
   const previewEmpty = import.meta.env.DEV && new URLSearchParams(window.location.search).has("preview-empty");
   const [partner, setPartner] = useState(null);
   const [requests, setRequests] = useState([]);
@@ -259,6 +260,19 @@ export function PartnerPage({ navigate, requestId, section, SiteLogo, SelectFiel
   };
   const updateQuery = (value) => { setQuery(value); setStatusNotice(null); };
   const activeSection = section || "requests";
+  const showLanding = !partner && !loading;
+  useLayoutEffect(() => {
+    if (!showLanding) return;
+    onLandingChange(true);
+    return () => onLandingChange(false);
+  }, [showLanding, onLandingChange]);
+
+  if (!partner) {
+    return loading
+      ? <main className="partner-loading" role="status" aria-label="Загрузка кабинета"><span className="app-loader-spinner" aria-hidden="true" /></main>
+      : <PartnerLogin onLogin={refresh} error={error} onRetry={refresh} CountrySelect={CountrySelect} FaqList={FaqList} />;
+  }
+
   return <>
     <header className="site-header partner-header">
       <div className="header-inner">
@@ -266,17 +280,15 @@ export function PartnerPage({ navigate, requestId, section, SiteLogo, SelectFiel
           <PartnerLink className="wordmark" href="/partner" navigate={navigate} aria-label="ABCars — к заявкам"><SiteLogo /></PartnerLink>
           <span className="partner-header-badge">Партнёр</span>
         </div>
-        {partner ? <>
-          <nav className="partner-header-nav" aria-label="Кабинет партнёра">
-            {partnerNavigation.map(([key, href, label]) => (
-              <PartnerLink key={key} href={href} navigate={navigate} aria-current={activeSection === key ? (requestId ? "location" : "page") : undefined}>{label}</PartnerLink>
-            ))}
-          </nav>
-          <PartnerHeaderMenu onLogout={logout} loggingOut={loggingOut} logoutError={logoutError} />
-        </> : <span className="partner-header-title">Кабинет партнёра</span>}
+        <nav className="partner-header-nav" aria-label="Кабинет партнёра">
+          {partnerNavigation.map(([key, href, label]) => (
+            <PartnerLink key={key} href={href} navigate={navigate} aria-current={activeSection === key ? (requestId ? "location" : "page") : undefined}>{label}</PartnerLink>
+          ))}
+        </nav>
+        <PartnerHeaderMenu onLogout={logout} loggingOut={loggingOut} logoutError={logoutError} />
       </div>
     </header>
-    {partner ? <PartnerClock>{section === "settings" ? (
+    <PartnerClock>{section === "settings" ? (
       <PartnerSettingsPage mainRef={mainRef} onUnauthorized={clearSession} settingsWrites={settingsWrites} sessionVersion={sessionVersion} SelectField={CountrySelect} />
     ) : section === "help" ? (
       <PartnerHelpPage mainRef={mainRef} />
@@ -285,8 +297,6 @@ export function PartnerPage({ navigate, requestId, section, SiteLogo, SelectFiel
     ) : (
       <PartnerDashboard mainRef={mainRef} requests={previewEmpty ? [] : requests} loading={loading} error={error} navigate={navigate} SelectField={SelectField} query={query} setQuery={updateQuery} onSave={saveRequest} pendingUpdates={pendingUpdates} statusNotice={statusNotice} />
     )}</PartnerClock>
-      : loading ? <main className="partner-loading" role="status" aria-label="Загрузка кабинета"><span className="app-loader-spinner" aria-hidden="true" /></main>
-      : <><PartnerLogin onLogin={refresh} error={error} onRetry={refresh} CountrySelect={CountrySelect} />{signedOutFooter}</>}
   </>;
 }
 
@@ -696,22 +706,59 @@ function PartnerDashboard({ mainRef, requests, loading, error, navigate, SelectF
     </div>
   </main>;
 }
-function PartnerLogin({ onLogin, error, onRetry, CountrySelect }) {
+function PartnerLogin({ onLogin, error, onRetry, CountrySelect, FaqList }) {
   const [login, setLogin] = useState(""); const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false); const [loginError, setLoginError] = useState("");
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const registrationTrigger = useRef(null);
+  const openRegistration = (event) => {
+    registrationTrigger.current = event.currentTarget;
+    setRegistrationOpen(true);
+  };
   const closeRegistration = useCallback(() => setRegistrationOpen(false), []);
   const submit = async (event) => {
-    event.preventDefault(); setPending(true); setLoginError("");
-    try { await api("/api/partner/login", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({login,password}) }); setPassword(""); await onLogin(); }
-    catch (error) { setLoginError(error.message); }
-    finally { setPending(false); }
+    event.preventDefault();
+    setPending(true);
+    setLoginError("");
+    try {
+      await api("/api/partner/login", {
+        method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({login,password}),
+      });
+      setPassword("");
+      await onLogin();
+    } catch (error) {
+      setLoginError(error.message);
+    } finally {
+      setPending(false);
+    }
   };
-  return <><main className="partner-login page-width" aria-hidden={registrationOpen ? true : undefined} inert={registrationOpen ? true : undefined}><section className="partner-login-intro"><h1>Работа с заявками.<br /><span>В одном месте.</span></h1><p>Автомобили, контакты клиентов и статусы — в вашем личном кабинете.</p></section>
-    <section className="partner-login-card"><h2>Вход для партнёров</h2><form onSubmit={submit}><label className="auth-field"><span>Логин</span><input name="username" autoComplete="username" value={login} onChange={(event) => setLogin(event.target.value)} maxLength={64} required disabled={pending} autoCapitalize="none" spellCheck={false} autoFocus /></label><PasswordField label="Пароль" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required disabled={pending} />{loginError && <p className="partner-error" role="alert">{loginError}</p>}<button className="primary" type="submit" disabled={pending}>{pending ? "Входим…" : "Войти в кабинет"}</button></form><button ref={registrationTrigger} className="partner-register-link" type="button" onClick={() => setRegistrationOpen(true)}>Зарегистрироваться</button>{error && <div className="partner-error" role="alert">{error}<button type="button" onClick={onRetry}>Повторить</button></div>}</section>
-  </main>{registrationOpen && <PartnerRegistrationModal onClose={closeRegistration} restoreFocusRef={registrationTrigger} CountrySelect={CountrySelect} />}</>;
+
+  return <>
+    <main className="partner-login" aria-hidden={registrationOpen || undefined} inert={registrationOpen || undefined}>
+      <PartnerHero>
+        <section className="partner-login-card" id="partner-login" aria-labelledby="partner-login-title">
+          <h2 id="partner-login-title">Вход для партнёров</h2>
+          <form onSubmit={submit}>
+            <label className="auth-field">
+              <span>Логин</span>
+              <input name="username" autoComplete="username" value={login} onChange={(event) => setLogin(event.target.value)}
+                maxLength={64} required disabled={pending} autoCapitalize="none" spellCheck={false} />
+            </label>
+            <PasswordField label="Пароль" value={password} onChange={(event) => setPassword(event.target.value)}
+              autoComplete="current-password" required disabled={pending} />
+            {loginError && <p className="partner-error" role="alert">{loginError}</p>}
+            <button className="primary" type="submit" disabled={pending}>{pending ? "Входим…" : "Войти в кабинет"}</button>
+          </form>
+          <button className="partner-register-link" type="button" onClick={openRegistration}>Зарегистрироваться</button>
+          {error && <div className="partner-error" role="alert">{error}<button type="button" onClick={onRetry}>Повторить</button></div>}
+        </section>
+      </PartnerHero>
+      <PartnerProgram onRegister={openRegistration} FaqList={FaqList} />
+    </main>
+    {registrationOpen && <PartnerRegistrationModal onClose={closeRegistration} restoreFocusRef={registrationTrigger} CountrySelect={CountrySelect} />}
+  </>;
 }
+
 export function PartnerRequestCard({ item, navigate, SelectField, onSave, showDetails = false, customerMatch, pendingUpdates = {}, statusNotice, draft, onDraftChange }) {
   const [failedImage, setFailedImage] = useState("");
   const [statusError, setStatusError] = useState("");

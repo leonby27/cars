@@ -29,11 +29,11 @@ import { reuseFeed } from "./lib/reuse-feed.mjs";
 //   node scripts/yandex-feed.mjs --db --fresh-days=60   # старая локальная база
 // Без `--db` и без SEO_CARS_FROM_DB=1 скрипт в базу не ходит и ничего не пишет —
 // так он безопасно стоит в цепочке сборки на рабочей машине.
-import { existsSync, mkdirSync, renameSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
-import { CATALOG_LANDINGS, brandLandingPath, modelLandingPath } from "../src/catalog-landings.js";
+import { brandLandingPath, modelLandingPath } from "../src/catalog-landings.js";
 import { MODEL_PAGES } from "../src/model-pages.js";
 import { carTitle } from "../src/car-title.js";
 import { usdToByn } from "../src/pricing.js";

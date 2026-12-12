@@ -90,7 +90,7 @@ try {
     if (mobile) {
       await page.locator('.brand-model-open').click();
       await page.locator('[role=dialog]').getByText('Zeekr', { exact:true }).click();
-      await page.locator('[role=dialog]').getByRole('button', { name:/Показать .* авто/ }).click();
+      await page.locator('[role=dialog]').getByRole('button', { name:'Показать авто', exact:true }).click();
     } else {
       await page.getByRole('button', { name:/Марка:/ }).click();
       await page.getByRole('option', { name:/Zeekr/ }).click();
@@ -129,7 +129,7 @@ try {
     if (mobile) {
       await page.locator('.brand-model-open').click();
       await page.locator('[role=dialog]').getByText('Zeekr', { exact:true }).click();
-      await page.locator('[role=dialog]').getByRole('button', { name:/Показать .* авто/ }).click();
+      await page.locator('[role=dialog]').getByRole('button', { name:'Показать авто', exact:true }).click();
     } else {
       await page.getByRole('button', { name:/Марка:/ }).click();
       await page.getByRole('option', { name:/Zeekr/ }).click();

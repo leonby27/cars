@@ -14,7 +14,6 @@
 // его не трогает. Материал без выжимки не публикуется: о нём приходит напоминание
 // в телеграм, чтобы текст дописали.
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { blogPosts } from "../src/blog-posts.js";
@@ -22,7 +21,7 @@ import { BLOG_SOCIAL } from "../src/blog-social.js";
 import { blogCover, dropCover } from "./lib/blog-cover.mjs";
 import { blogPost } from "./lib/social-blocks.mjs";
 import { publishToInstagram, publishToTelegram, publishToThreads, refreshSocialTokens } from "./lib/social.mjs";
-import { mediaStoreReady, stagePhotos, unstagePhotos } from "./lib/social-media-store.mjs";
+import { mediaStoreReady, unstagePhotos } from "./lib/social-media-store.mjs";
 import { sendTelegram } from "./lib/telegram.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

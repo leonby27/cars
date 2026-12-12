@@ -16,14 +16,22 @@ const car = i => ({
 });
 let hold = false;
 let fail = false;
+const attempts = [];
 let empty = false;
 const pending = [];
+await page.route('**/api/**', route => {
+  const path = new URL(route.request().url()).pathname;
+  const meta = { brands:[{brand:'Kia',count:8}], models:[], bodyTypes:[], drives:[], countries:[], availability:{total:8}, total:8 };
+  return route.fulfill({ json: path === '/api/catalog/meta' ? meta : { user:null, items:[] } });
+});
 await page.route('**/api/cars?*', async route => {
   const params = new URL(route.request().url()).searchParams;
   const offset = Number(params.get('offset') || 0);
+  const list = params.get('summary') !== 'only' && params.get('limit') !== '1';
+  if (list) attempts.push(offset);
   if (params.get('summary') !== 'only' && hold) await new Promise(resolve => pending.push(resolve));
   try {
-    await route.fulfill({ status: fail ? 503 : 200, json: {
+    await route.fulfill({ status: fail && list ? 503 : 200, json: {
       items: empty ? [] : Array.from({ length: 4 }, (_, i) => car(offset + i)),
       total: empty ? 0 : 8, hasMore: !empty && offset === 0,
     } });
@@ -36,7 +44,25 @@ const sort = async label => {
   await page.getByRole('option', { name: label, exact: true }).click();
 };
 try {
+  fail = true;
   await page.goto(`${base}/catalog`);
+  const retry = page.getByRole('button', { name: 'Повторить загрузку', exact: true });
+  await retry.waitFor();
+  assert.equal(await page.getByText('Объявления не найдены', { exact:true }).count(), 0);
+  assert.equal(await page.locator('.results-list .catalog-data-skeleton').count(), 0);
+  fail = false;
+  await retry.click();
+  await cards.first().waitFor();
+  assert.equal(attempts.at(-1), 0);
+  fail = true;
+  await page.locator('.load-more').click();
+  await retry.waitFor();
+  assert.equal(await cards.count(), 4);
+  fail = false;
+  await retry.click();
+  await page.waitForFunction(() => document.querySelectorAll('.results-list [data-car-id]').length === 8);
+  assert.deepEqual(attempts.slice(-2), [4, 4]);
+  await page.reload();
   await cards.first().waitFor();
   await page.evaluate(() => {
     window.skeletonSeen = false;
@@ -78,6 +104,9 @@ try {
   assert.equal(await cards.count(), 8, 'failure restores previous results');
 
   fail = false;
+  await retry.click();
+  await page.waitForFunction(() => document.querySelectorAll('.results-list [data-car-id]').length === 4);
+  assert.equal(attempts.at(-1), 0, 'replacement retry must not append to stale results');
   await page.getByRole('button', { name: 'Показать карточками', exact: true }).click();
   hold = true;
   await page.locator('.heading-country-trigger').click();

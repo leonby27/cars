@@ -111,7 +111,7 @@ try {
   const page=await context.newPage();page.setDefaultTimeout(15000);const errors=[],browserWarnings=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()!=='error'||m.text().startsWith('Failed to load resource'))return;if(m.text().startsWith('Button failed to load, iconName ='))browserWarnings.push(m.text());else errors.push(m.text());});
   const hydrated=()=>page.waitForFunction(()=>window.__catalogGuardInstalled&&Object.keys(document.querySelector('.favorites-link')||{}).some(k=>k.startsWith('__reactProps')));
-  const chooseZeekr=async()=>{if(mobile){await page.locator('.brand-model-open').click();await page.locator('[role=dialog]').getByText('Zeekr',{exact:true}).click();await page.locator('[role=dialog]').getByRole('button',{name:/Показать .* авто/}).click();}else{await page.getByRole('button',{name:/Марка:/}).click();await page.getByRole('option',{name:/Zeekr/}).click();}};
+  const chooseZeekr=async()=>{if(mobile){await page.locator('.brand-model-open').click();await page.locator('[role=dialog]').getByText('Zeekr',{exact:true}).click();await page.locator('[role=dialog]').getByRole('button',{name:'Показать авто', exact:true}).click();}else{await page.getByRole('button',{name:/Марка:/}).click();await page.getByRole('option',{name:/Zeekr/}).click();}};
   const modal=()=>page.locator('dialog[aria-labelledby="catalog-guard-title"]');
   await page.goto(base+'/catalog?nocount=1');await hydrated();
   await chooseZeekr();await page.waitForURL(url=>url.pathname==='/catalog/zeekr');await page.waitForFunction(()=>document.querySelectorAll('.car-row').length===2);
@@ -135,8 +135,11 @@ try {
   assert.equal(new URL(page.url()).searchParams.get('return').split('?')[0],'/catalog/zeekr');
   const solve=async()=>{await page.locator('[name="g-recaptcha-response"]').fill('fixture-token');await page.getByRole('button',{name:'Проверить тестовый виджет',exact:true}).click();};
   await solve();await page.waitForURL(url=>url.pathname==='/catalog/zeekr');await hydrated();
+  // Stop the previous catalog's deferred requests before resetting the fixture.
+  await page.goto('about:blank');
   await control('reset');await control('early');
-  await page.goto(base+'/?q=Zeekr');await page.waitForURL('**/_catalog-check?return=*');
+  // The verification page replaces this document before its load event.
+  await page.goto(base+'/?q=Zeekr',{waitUntil:'commit'});await page.waitForURL('**/_catalog-check?return=*');
   assert.equal(new URL(page.url()).searchParams.get('return'),'/?q=Zeekr');
   assert.equal(await page.locator('.car-row').count(),0);assert.equal(await modal().count(),0);
   await page.reload();assert.equal(new URL(page.url()).pathname,'/_catalog-check');

@@ -113,19 +113,6 @@ async function mapConcurrent(items, mapper, poolSize) {
   return results;
 }
 
-function takeRoundRobin(items, maximum, groupBy) {
-  const groups = [...Map.groupBy(items, groupBy).values()].map((itemsInGroup) => [...itemsInGroup]);
-  const selected = [];
-  while (groups.length && selected.length < maximum) {
-    for (let index = groups.length - 1; index >= 0 && selected.length < maximum; index -= 1) {
-      const item = groups[index].shift();
-      if (item) selected.push(item);
-      if (groups[index].length === 0) groups.splice(index, 1);
-    }
-  }
-  return selected;
-}
-
 function takeWeightedRoundRobin(items, maximum, groupBy, weightOf) {
   const groups = [...Map.groupBy(items, groupBy).values()].map((itemsInGroup) => ({
     items: [...itemsInGroup],

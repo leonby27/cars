@@ -50,7 +50,7 @@ import { BLOG_TEXTS, blogPostWithText } from "../src/blog-texts.js";
 // машины в момент запроса. Пока разметка жила только здесь, серверная страница
 // расходилась бы со статической при каждой правке.
 import { homePopularModels } from "../src/home-popular-models.js";
-import { carRoute, carTitle, createSeoRenderer, escapeHtml, escapeXml, isoDate, linkifyText, listingNumber, number, photoHref, plural, insertPageHead, stripSeoHead, trimRoute } from "../server/seo-render.mjs";
+import { carRoute, carTitle, createSeoRenderer, escapeHtml, escapeXml, isoDate, linkifyText, listingNumber, number, photoHref, plural, insertPageHead, stripSeoHead } from "../server/seo-render.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const metrics = buildMetrics(process.env.ABCARS_CATALOG_TIMINGS, {report:console.log});

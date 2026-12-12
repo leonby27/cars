@@ -1,11 +1,3 @@
-.partner-login { display:grid; grid-template-columns:1fr 420px; gap:80px; align-items:center; padding-block:70px 90px; max-width:1150px; }
-.partner-login-intro h1 { font-size:clamp(34px,4.3vw,57px); line-height:1.15; letter-spacing:-.035em; margin:24px 0; }
-.partner-login-intro h1 span { color:var(--muted); }
-.partner-login-intro > p { max-width:450px; color:var(--muted); line-height:1.7; font-size:17px; }
-.partner-login-card { background:var(--panel); padding:32px; border-radius:calc(18px * var(--corner-scale)); }
-.partner-login-card h2 { font-size:25px; margin:0 0 10px; }
-.partner-login-card form { display:grid; gap:20px; margin:26px 0 18px; }
-.partner-login-card form > .primary { width:100%; min-height:48px; margin-top:4px; }
 .partner-error { color:var(--accent); font-size:14px; line-height:1.6; }
 .partner-error button { display:block; margin-top:8px; }
 .partner-loading { display:flex; align-items:center; justify-content:center; min-height:55vh; }
@@ -16,9 +8,7 @@
 .partner-header-brand { display:flex; align-items:center; justify-self:start; gap:8px; }
 .partner-header-brand .wordmark { --wordmark-height:24px; }
 .partner-header-badge { padding:5px 9px; border-radius:calc(7px * var(--corner-scale)); background:var(--filter-field-bg); color:var(--ink); font-size:13px; font-weight:750; line-height:1.2; }
-.partner-header-title,.partner-header-nav { grid-column:2; justify-self:center; }
-.partner-header-title { font-size:20px; font-weight:750; letter-spacing:-.025em; white-space:nowrap; }
-.partner-header-nav { display:flex; gap:12px; }
+.partner-header-nav { grid-column:2; justify-self:center; display:flex; gap:12px; }
 .partner-header-nav a { display:inline-flex; align-items:center; min-height:40px; padding:0 12px; border-radius:calc(12px * var(--corner-scale)); color:var(--muted); font-size:15px; font-weight:650; text-decoration:none; white-space:nowrap; }
 .partner-header-nav a:is([aria-current],:hover,:focus-visible) { background:color-mix(in srgb, var(--accent) 8%, transparent); color:var(--accent-dark); }
 .partner-header .partner-header-menu { grid-area:1 / 3; justify-self:end; align-self:center; }
@@ -232,13 +222,7 @@ html body #root .partner-request-search .app-search-field:focus-within { outline
 .partner-empty p { max-width:400px; margin:0 auto; font-size:14px; line-height:1.5; }
 .partner-reset-search { min-height:44px; margin-top:4px; padding:0 10px; border:0; background:none; color:var(--ink); font-size:14px; font-weight:650; text-decoration:underline; text-underline-offset:3px; }
 
-@media(max-width:900px) { .partner-login { gap:35px; grid-template-columns:minmax(0,1fr) 380px; } }
 @media(max-width:700px) {
-  .partner-login { grid-template-columns:1fr; gap:28px; padding-block:30px 48px; }
-  .partner-login-intro h1 { font-size:36px; margin:20px 0 14px; }
-  .partner-login-intro > p { font-size:14px; margin-bottom:0; }
-  .partner-login-card { padding:24px; border-radius:calc(20px * var(--corner-scale)); }
-  .partner-login-card h2 { margin-top:0; font-size:23px; }
   .partner-page { padding-block:24px 48px; }
   .partner-page .partner-status-select > .select-trigger { height:40px; }
 }
@@ -258,16 +242,14 @@ html body #root .partner-request-search .app-search-field:focus-within { outline
 @media(max-width:760px) {
   #root .site-header.partner-header { height:auto; }
   .partner-header .header-inner { grid-template-columns:minmax(0,1fr) auto; height:auto; padding-block:8px; }
-  .partner-header-title,.partner-header-nav { grid-area:2 / 1 / auto / -1; }
+  .partner-header-nav { grid-area:2 / 1 / auto / -1; }
   .partner-header .partner-header-menu { grid-column:2; }
 }
 @media(max-width:460px) {
-  .partner-header-title { font-size:17px; }
   .partner-header-nav { gap:8px; }
   .partner-header-nav a { padding-inline:8px; }
 }
 
-.partner-register-link { display:block; margin:0 auto; padding:8px; border:0; background:none; color:var(--ink); font:inherit; font-size:14px; font-weight:650; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
 .partner-registration-backdrop { z-index:1200; }
 .partner-registration-modal fieldset { min-width:0; margin:0; padding:0; border:0; }
 .lead-modal.partner-status-dialog { position:fixed; inset:0; width:min(500px, calc(100% - 32px)); margin:auto; border:0; color:var(--ink); }

@@ -16,7 +16,7 @@ import { carTitle } from "../../src/car-title.js";
 import { estimateLandedCost, usdToByn } from "../../src/pricing.js";
 import { BLOG_POSTS } from "../../src/blog-posts.js";
 import { BLOG_SOCIAL } from "../../src/blog-social.js";
-import { buildPostText, carNumber, pickPhotos } from "./social-card.mjs";
+import { buildPostText, pickPhotos } from "./social-card.mjs";
 
 // Костяк ленты из SOCIAL_PLAN.md: по каждой модели показываем свои машины.
 // Имена моделей — ровно как в каталоге, они сверены с базой 17.09.2026.

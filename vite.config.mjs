@@ -18,14 +18,16 @@ const cssPipelineVersion = cssPipelineHash.digest("hex").slice(0, 10);
 // Сервер разработки — для расчёта популярных моделей теми же модулями, что и сборка.
 let server = null;
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, isSsrBuild }) => {
   const site = assertSiteProfile(resolveSiteProfile({ ...loadEnv(mode, process.cwd(), ""), ...process.env }));
   return {
   define: { __SITE_ID__: JSON.stringify(site.id) },
   base: "/",
   build: {
+    // Both renderers use URLs served from dist/client. Keep one copy of public/.
+    copyPublicDir: !isSsrBuild,
     outDir: join(process.env.ABCARS_BUILD_DIR || "dist", "client"),
-    sourcemap: true,
+    sourcemap: process.env.ABCARS_BUILD_SOURCEMAPS === "1",
     rollupOptions: {
       output: {
         assetFileNames: (asset) => String(asset.name || "").endsWith(".css")
@@ -38,7 +40,7 @@ export default defineConfig(({ mode }) => {
     include: ["react", "react-dom/client"],
   },
   server: {
-    host: "0.0.0.0",
+    host: process.env.ABCARS_DEV_HOST || "127.0.0.1",
     allowedHosts: ["terminal.local"],
     proxy: {
       "/api": { target: "http://127.0.0.1:8787", changeOrigin: false },

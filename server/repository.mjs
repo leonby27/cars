@@ -2,7 +2,6 @@ import { assertVerifiedChe168Car } from '../scripts/lib/che168-result.mjs';
 import {cachedCatalogRead,cachedCatalogValue,readyCatalogValue,clearCatalogReadCache} from "./catalog-read-cache.mjs";
 import {CATALOG_PAGE_SIZE, CATALOG_MAX_PAGES} from '../src/catalog-landings.js';
 import { readFileSync } from "node:fs";
-import { createAsyncCache } from "./async-cache.mjs";
 import { createInputAwareCache } from "./input-aware-cache.mjs";
 import { repairVerifiedDrive, driveConflicts } from "../src/vehicle-spec-integrity.js";
 import crypto from "node:crypto";

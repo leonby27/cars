@@ -35,7 +35,7 @@ import { hasSiteService } from "../config/sites/index.mjs";
 // Осторожно с обещаниями: наши ставки этапов — оценки по открытым тарифам, а не
 // согласованный с перевозчиками прайс. В текстах это сказано прямо, и итоговая сумма
 // везде названа ориентиром до договора.
-import { DUTY_RATE_TABLES, LOGISTICS, PRICING, customsPayment, estimateLandedCost } from "./pricing.js";
+import { DUTY_RATE_TABLES, LOGISTICS, PRICING, customsPayment } from "./pricing.js";
 import { fromPhrase, siteFromPhrase } from "./origin.js";
 import { CHINA_TRANSIT_ZONES, DELIVERY_STAGE_DAYS } from "./china-logistics.js";
 import { KOREA_STAGE_DAYS, KOREA_TRANSIT_ZONES } from "./korea-logistics.js";

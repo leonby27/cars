@@ -7,7 +7,6 @@ import {clearCatalogCaches} from './repository.mjs';
 import {clearPriceRatingCache} from './price-rating.mjs';
 import {clearMarketComparisonCache} from './market-compare-data.mjs';
 import { getSearchTraffic } from './search-traffic.mjs';
-import { Readable } from "node:stream";
 import { gzip } from "node:zlib";
 import { promisify } from "node:util";
 import { isDatabaseUnavailable, pool } from "./db.mjs";
@@ -27,35 +26,8 @@ import { assignPartnerLead, authenticatePartner, createPartnerRegistrationReques
 import { checkRateLimit, clientAddress } from "./rate-limit.mjs";
 import { normalizeNewsletterEmail, subscribeToNewsletter, validNewsletterEmail } from "./newsletter.mjs";
 
-// Ограничение размера: через прокси идёт фотография объявления, а не файл в сотни
-// мегабайт. Без предела чужой сервер мог бы гнать поток через нашу функцию.
-const maxImageBytes = 12 * 1024 * 1024;
 const allowedImageSource = (source) => { try { imageUrl(source.href); return true; } catch { return false; } };
 
-// Перенаправления проходим сами, проверяя каждый следующий адрес по тому же списку.
-// С автоматическим `redirect: "follow"` разрешённый сервер источника мог перебросить
-// наш запрос куда угодно — включая внутренние адреса, недоступные снаружи.
-async function fetchAllowedImage(source) {
-  let current = source;
-  for (let hop = 0; hop < 3; hop += 1) {
-    const response = await fetch(current, {
-      redirect:"manual",
-      headers:{ accept:"image/avif,image/webp,image/apng,image/*,*/*;q=0.8", "user-agent":"abcars.by-image-proxy/1.0" },
-    });
-    const location = response.headers.get("location");
-    if (response.status >= 300 && response.status < 400 && location) {
-      let next;
-      try { next = new URL(location, current); } catch { return { error:"image_unavailable", status:502 }; }
-      if (!allowedImageSource(next)) return { error:"image_host_not_allowed", status:403 };
-      current = next;
-      continue;
-    }
-    const contentType = response.headers.get("content-type") || "";
-    if (!response.ok || !contentType.startsWith("image/") || !response.body) return { error:"image_unavailable", status:502 };
-    return { response, contentType };
-  }
-  return { error:"image_unavailable", status:502 };
-}
 const gzipAsync = promisify(gzip);
 // Catalog payloads are a few hundred KB of highly repetitive JSON, so gzip cuts them ~7x.
 // Below this size the header overhead outweighs the saving.

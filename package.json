@@ -16,7 +16,7 @@
     "market": "node scripts/market-belarus.mjs",
     "market:detailed": "node scripts/market-belarus-detailed.mjs",
     "quota": "node scripts/update-ev-quota.mjs",
-    "ranges": "node scripts/update-country-ranges.mjs; node scripts/update-datacenter-ranges.mjs",
+    "ranges": "node scripts/update-ranges.mjs",
     "countries": "node scripts/update-country-ranges.mjs",
     "warm": "node scripts/warm-photos.mjs",
     "db:migrate": "node scripts/db-migrate.mjs",
@@ -74,11 +74,11 @@
     "pg": "^8.23.0",
     "react": "19.2.0",
     "react-dom": "19.2.0",
-    "undici": "^8.10.0",
-    "vite": "6.4.3"
+    "undici": "^8.14.1",
+    "vite": "6.4.6"
   },
   "devDependencies": {
-    "concurrently": "^10.0.4",
+    "concurrently": "^10.1.0",
     "playwright": "^1.62.1"
   }
 }

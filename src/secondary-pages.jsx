@@ -19,7 +19,7 @@ import { matchesSearchText, searchTextWords } from "./car-search-text.js";
 import { listSearchMatches, listSearchVariants, searchNormalize } from "./search-dictionary.js";
 import { colorValuesForLabels, matchesColorLabels, translateColor } from "./colors.js";
 import { CITY_NAMES } from "./city-names.js";
-import { CATALOG_INDEX_SEO, CATALOG_LANDINGS, CATALOG_MAX_PAGES, CATALOG_PAGE_SIZE, brandLandingPath, landingFilterParams, landingHeading, landingsForCar, modelLandingPath, priceBandsForCar, priceBandsForLanding, relatedLandings } from "./catalog-landings.js";
+import { CATALOG_INDEX_SEO, CATALOG_LANDINGS, CATALOG_MAX_PAGES, CATALOG_PAGE_SIZE, brandLandingPath, landingHeading, landingsForCar, modelLandingPath, priceBandsForCar, priceBandsForLanding, relatedLandings } from "./catalog-landings.js";
 import { modelAutoText, modelFaq, modelFaqTitle } from "./model-landing.js";
 import { landingFaq, landingFaqTitle } from "./landing-faq.js";
 import { carFaq, carFaqTitle } from "./car-faq.js";
@@ -67,7 +67,7 @@ import { FAQ_GROUPS } from "./purchase-info.js";
 import { leadAttribution, trackEvent, trackYandexGoal } from "./analytics.js";
 import { missingFavoriteIsExpired } from "./favorite-cars.js";
 import { listingNumber } from "./listing-id.js";
-import { ANY_ACCEL, ANY_BATTERY, ANY_BODY_TYPE, ANY_COLOR, ANY_CONDITION, ANY_COUNTRY, ANY_ENGINE, ANY_FUEL, ANY_GEARBOX, ANY_MILEAGE, ANY_MODEL, ANY_OWNERS, ANY_POWER, ANY_PRICE_MAX, ANY_PRICE_MIN, ANY_RANGE, ANY_TIRE, ANY_YEAR_MAX, ANY_YEAR_MIN, ActionTooltip, AppLink, ApproxSign, AuthContext, AvailabilityContext, BlogCollectionCard, BlogCoverImage, BlogShareMenu, BrandMark, CarRow, CardSkeleton, CatalogFactsContext, ConsentField, CurrencySwitch, DecreePricingButton, EMPTY_AVAILABILITY, EMPTY_CATALOG_FACTS, EMPTY_CATALOG_META, EMPTY_ORDERED_LISTINGS, EXTERNAL_LINK_REL, EvQuotaButton, ExternalLink, FeaturedCard, FilterSheet, HomeFaqList, HoverImagePreview, IMAGE_ORIGINAL, IMAGE_WIDTH_CARD, NARROW_VIEWPORT, NotFound, OrderedListingsContext, POWERTRAIN_TABS, PasswordField, ScrollToTopButton, SegmentedControl, SelectField, SetOrderedListingsContext, SiteLogo, SoldVehiclePhoto, TotalPrice, VehicleSearch, ViewToggle, appendEngineRange, appendExclusions, appendMileageRange, appendMulti, appendPowerRange, appendPriceRange, appendYearRange, authMessages, batteryFloor, bootCatalogMeta, brandModelsCache, bynify, carHref, carOrigin, catalogFiltersFromParams, catalogFiltersParams, catalogMetaQuery, catalogUpdatedDate, catalogViewKey, clampPriceMax, clampYearMax, conditionGrades, countryKey, countryOptionsFor, createLocalOrder, currentAppPath, displayValue, emptyExclusions, exclusionValues, fetchCarsJson, filterNumber, formatDayAgo, hasExclusions, hasPriceRange, hasYearRange, heroCatalogHref, imageSource, itemsMatchingQuery, loadStaticCar, localAvailability, matchesAdvancedFilters, matchesExclusions, matchesMileageRange, matchesMulti, matchesPriceRange, matchesYears, matchingCatalogReturn, money, multiValues, normalizeImportedCar, normalizeLocalPhone, normalizeSavedFilters, number, parseHeroSearchOnce, patchHistoryState, pendingOrderKey, pluralRu, powertrainName, randomShuffleSeed, readCatalogView, readLocalOrders, renderInlineText, replaceHistoryEntry, requestCatalogMeta, retryWithFullImage, sameListing, sanitizePhoneInput, savedSearchCatalogHref, savedSearchKey, skeletonCards, startOfDayMs, storeLocalOrders, tabLabel, tabSelection, trackAvailabilityRequest, translateCity, typeValue, uniqueSorted, updateLocalOrder, useArticlePhotos, useCollectionCover, useCurrency, useDuelSides, useMediaQuery, useNarrowViewport, useQuotaPricing, useSetCurrency, useVehicleQuickView, withApprox } from "./App.jsx";
+import { ANY_ACCEL, ANY_BATTERY, ANY_BODY_TYPE, ANY_COLOR, ANY_CONDITION, ANY_COUNTRY, ANY_ENGINE, ANY_FUEL, ANY_GEARBOX, ANY_MILEAGE, ANY_MODEL, ANY_OWNERS, ANY_POWER, ANY_PRICE_MAX, ANY_PRICE_MIN, ANY_RANGE, ANY_TIRE, ANY_YEAR_MAX, ANY_YEAR_MIN, ActionTooltip, AppLink, ApproxSign, AuthContext, AvailabilityContext, BlogCollectionCard, BlogCoverImage, BlogShareMenu, BrandMark, CarRow, CardSkeleton, CatalogFactsContext, ConsentField, CurrencySwitch, DecreePricingButton, EMPTY_AVAILABILITY, EMPTY_CATALOG_FACTS, EMPTY_CATALOG_META, EMPTY_ORDERED_LISTINGS, EXTERNAL_LINK_REL, EvQuotaButton, ExternalLink, FeaturedCard, FilterSheet, HomeFaqList, HoverImagePreview, IMAGE_ORIGINAL, IMAGE_WIDTH_CARD, NARROW_VIEWPORT, NotFound, OrderedListingsContext, POWERTRAIN_TABS, PasswordField, ScrollToTopButton, SegmentedControl, SelectField, SetOrderedListingsContext, SiteLogo, SoldVehiclePhoto, TotalPrice, VehicleSearch, ViewToggle, appendEngineRange, appendExclusions, appendMileageRange, appendMulti, appendPowerRange, appendPriceRange, appendYearRange, authMessages, batteryFloor, bootCatalogMeta, brandModelsCache, bynify, carHref, carOrigin, catalogFiltersFromParams, catalogFiltersParams, catalogMetaQuery, catalogUpdatedDate, catalogViewKey, clampPriceMax, clampYearMax, conditionGrades, countryKey, countryOptionsFor, createLocalOrder, currentAppPath, displayValue, emptyExclusions, exclusionValues, fetchCarsJson, filterNumber, formatDayAgo, hasExclusions, hasPriceRange, hasYearRange, heroCatalogHref, imageSource, itemsMatchingQuery, loadStaticCar, localAvailability, matchesAdvancedFilters, matchesExclusions, matchesMileageRange, matchesMulti, matchesPriceRange, matchesYears, matchingCatalogReturn, money, multiValues, normalizeImportedCar, normalizeLocalPhone, normalizeSavedFilters, number, parseHeroSearchOnce, patchHistoryState, pendingOrderKey, pluralRu, powertrainName, readCatalogView, readLocalOrders, renderInlineText, replaceHistoryEntry, requestCatalogMeta, retryWithFullImage, sameListing, savedSearchCatalogHref, savedSearchKey, skeletonCards, startOfDayMs, storeLocalOrders, tabLabel, tabSelection, trackAvailabilityRequest, translateCity, typeValue, uniqueSorted, updateLocalOrder, useArticlePhotos, useCollectionCover, useCurrency, useDuelSides, useMediaQuery, useNarrowViewport, useQuotaPricing, useSetCurrency, useVehicleQuickView, withApprox } from "./App.jsx";
 
 function ModelQuickLabel({ model }) {
   const labelRef = useRef(null);
@@ -1857,8 +1857,10 @@ function Catalog({ navigate, favorites, toggleFavorite, cars, apiMode, saveSearc
   const [remoteHasMore, setRemoteHasMore] = useState(Boolean(bootList?.hasMore));
   const [remoteMeta, setRemoteMeta] = useState(() => bootCatalogMeta(catalogMetaQuery(filters.type, filters.brand, filters.bodyType, filters.country)) || EMPTY_CATALOG_META);
   const [remoteLoading, setRemoteLoading] = useState(useApi && !bootList);
-  const [remoteError, setRemoteError] = useState(false);
-  const [submitFeedback, setSubmitFeedback] = useState(false);
+  const [remoteError, setRemoteError] = useState(null);
+  const [retryPage, setRetryPage] = useState(0);
+  const [submitPending, setSubmitFeedback] = useState(false);
+  const submitFeedback = submitPending && !remoteError;
   const submitFeedbackTimer = useRef(null);
   useEffect(() => () => window.clearTimeout(submitFeedbackTimer.current), []);
   const showSubmitFeedback = () => {
@@ -2134,8 +2136,9 @@ function Catalog({ navigate, favorites, toggleFavorite, cars, apiMode, saveSearc
       return () => controller.abort();
     }
     setRemoteLoading(true);
-    setRemoteError(false);
+    setRemoteError(null);
     setRemoteTotal(null);
+    setDetailsError(false);
     const query = requestParams();
     // Сначала получаем карточки; справочник и сводку запускаем после их отрисовки.
     fetch(`/api/cars?${query}`, { signal: controller.signal })
@@ -2149,13 +2152,17 @@ function Catalog({ navigate, favorites, toggleFavorite, cars, apiMode, saveSearc
         afterCards();
       })
       .catch((error) => {
-        if (error.name !== "AbortError") setRemoteError(true);
+        if (!controller.signal.aborted) {
+          setMetaLoading(false);
+          setSubmitFeedback(false);
+          setRemoteError("page");
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setRemoteLoading(false);
       });
     return () => controller.abort();
-  }, [useApi, filters, sort]);
+  }, [useApi, filters, sort, retryPage]);
   useEffect(() => {
     persistCatalogState();
   }, [filters, sort, loadedLimit, remoteCars, startOffset]);
@@ -2180,17 +2187,18 @@ function Catalog({ navigate, favorites, toggleFavorite, cars, apiMode, saveSearc
     query.set("limit", String(pageSize));
     query.set("offset", String(startOffset + remoteCars.length));
     setRemoteLoading(true);
-    setRemoteError(false);
+    setRemoteError(null);
     try {
       const response = await fetch(`/api/cars?${query}`, { signal: controller.signal });
       if (!response.ok) throw new Error("catalog unavailable");
       const catalog = await response.json();
+      if (controller.signal.aborted) return;
       setRemoteCars((current) => [...current, ...orderRemoteBatch(catalog.items.map(normalizeImportedCar), current)]);
       setLoadedLimit((current) => current + catalog.items.length);
       if (catalog.total != null) setRemoteTotal(catalog.total);
       setRemoteHasMore(Boolean(catalog.hasMore));
     } catch (error) {
-      if (error.name !== "AbortError") setRemoteError(true);
+      if (!controller.signal.aborted) setRemoteError("append");
     } finally {
       if (loadMoreRequest.current === controller) {
         loadMoreRequest.current = null;
@@ -2353,7 +2361,7 @@ function Catalog({ navigate, favorites, toggleFavorite, cars, apiMode, saveSearc
         <section className="results-list" aria-busy={remoteLoading || submitFeedback ? "true" : undefined}>
           <div className="result-tools">
             <div className="result-summary">
-              <b>{knownResultCount == null ? <span className="catalog-data-skeleton" role="status" aria-label="Загружаем количество автомобилей" /> : `${knownResultCount} шт.`}</b>
+              <b>{knownResultCount == null ? (remoteError || detailsError ? null : <span className="catalog-data-skeleton" role="status" aria-label="Загружаем количество автомобилей" />) : `${knownResultCount} шт.`}</b>
               {/* Слова из поиска, которых нет в выпадающих списках (комплектация,
                   химия батареи, размер шин). Без этой пометки выдача была бы уже
                   общей, а объяснения этому на странице не нашлось бы. */}
@@ -2369,7 +2377,14 @@ function Catalog({ navigate, favorites, toggleFavorite, cars, apiMode, saveSearc
               <ViewToggle value={view} onChange={updateView} />
             </div>
           </div>
-          {remoteError && <div className="catalog-message">Не удалось обновить выдачу. Попробуйте ещё раз.</div>}
+          {remoteError && (
+            <div className="catalog-message" role="status">
+              <span>Не удалось обновить выдачу. Попробуйте ещё раз.</span>{" "}
+              {remoteError === "page" && (
+                <button type="button" className="text-button" onClick={() => setRetryPage(n => n + 1)}>Повторить загрузку</button>
+              )}
+            </div>
+          )}
           {replacingResults ? loadingSkeletons : displayed.length ? (
             view === "grid" ? (
               <div className="featured-grid catalog-card-grid mobile-cards-grid">
@@ -2380,7 +2395,7 @@ function Catalog({ navigate, favorites, toggleFavorite, cars, apiMode, saveSearc
             ) : (
               displayed.map((car, index) => <CarRow key={car.id} car={car} priority={index === 0} navigate={navigate} favorite={favorites.has(car.id)} toggleFavorite={toggleFavorite} onOpen={openCar} />)
             )
-          ) : remoteLoading ? null : (
+          ) : remoteLoading || remoteError ? null : (
             <CustomSearchCta variant="empty" resetAction={
               <EmptyCatalogReset filters={filters} cars={cars} useApi={useApi} onReset={() => updateFilters((old) => ({ ...emptyCatalogFilters(), brand: old.brand, model: old.model }))} />
             } />
@@ -2407,12 +2422,12 @@ function Catalog({ navigate, favorites, toggleFavorite, cars, apiMode, saveSearc
                 Подгрузить ещё
               </a>
             )}
-            {useApi && hasMore && !remoteLoading && remoteError && (
+            {useApi && hasMore && !remoteLoading && remoteError === "append" && (
               <button className="load-more" onClick={loadMore}>
                 Повторить загрузку
               </button>
             )}
-            {displayed.length > 0 && !hasMore && !remoteLoading && (
+            {displayed.length > 0 && !hasMore && !remoteLoading && !remoteError && (
               <CustomSearchCta variant="end" navigate={navigate} />
             )}
           </div>

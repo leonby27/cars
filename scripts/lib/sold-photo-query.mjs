@@ -14,14 +14,19 @@ export function sourcePhotoIdentitySql(column='m.url') {
     ELSE NULL END`;
 }
 
-export const soldPhotoQuery=`WITH sold AS MATERIALIZED (
+// OFFSET 0 keeps normalization inside each subquery. PostgreSQL can stream
+// sold rows into the anti join instead of spooling all IDs, URLs and keys,
+// and the protected side only needs the normalized key, not the source URL.
+export const soldPhotoQuery=`WITH sold AS (
   SELECT l.id,m.url,${sourcePhotoIdentitySql()} AS photo_key
   FROM listings l JOIN listing_media m ON m.listing_id=l.id
   WHERE l.status='unavailable'
+  OFFSET 0
 ), protected AS (
   SELECT ${sourcePhotoIdentitySql()} AS photo_key
   FROM listings l JOIN listing_media m ON m.listing_id=l.id
   WHERE l.status IS DISTINCT FROM 'unavailable'
+  OFFSET 0
 )
 SELECT s.id,s.url FROM sold s
 WHERE s.photo_key IS NOT NULL AND NOT EXISTS (
