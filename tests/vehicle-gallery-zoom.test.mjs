@@ -64,7 +64,9 @@ test("sold vehicle replaces every gallery with one inert gray block without a ph
 test("local Guazi preview keeps the availability button without sending a test request", () => {
   assert.ok(app.includes('if (localGuaziPreview) {'));
   assert.ok(app.includes('setAvailabilityStatus("preview");'));
-  assert.ok(app.includes('preview={availabilityStatus === "preview"}'));
+  assert.ok(app.includes('<AvailabilityRequestModal status={availabilityStatus}'));
+  assert.ok(app.includes('const preview = status === "preview";'));
+  assert.match(app, /if \(localGuaziPreview\) \{\s*setAvailabilityStatus\("preview"\);\s*return;/);
   assert.ok(!app.includes('Заявку получит наш проверенный партнёр'));
   assert.ok(!app.includes('report-order-note'));
 });

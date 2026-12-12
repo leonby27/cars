@@ -140,6 +140,7 @@ export function partnerLeadSnapshot(lead) {
   };
 }
 export async function assignPartnerLead(lead, partnerId, note = "", { db = pool } = {}) {
+  if (lead.availabilityPaused) return { error:"availability_paused" };
   if (typeof note !== "string" || note.length > 2000) return { error:"invalid_note" };
   const active = await db.query("SELECT id FROM partner_accounts WHERE id=$1 AND active", [partnerId]);
   if (!active.rowCount) return { error:"partner_not_found" };

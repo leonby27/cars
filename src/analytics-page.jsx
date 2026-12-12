@@ -88,7 +88,7 @@ const contactMethodLabels = { phone:"Телефон", viber:"Viber", telegram:"T
 // Заявку, где клиент уже что-то попросил, надо разбирать первой — красим её акцентом,
 // а просто отложенный автомобиль оставляем спокойным.
 const stageTone = (lead) => {
-  if (lead.kind === "order_started") return "quiet";
+  if (lead.availabilityPaused || lead.kind === "order_started") return "quiet";
   if (lead.stages?.payment === "invoice_requested" || lead.stages?.contract === "confirmed") return "hot";
   return "new";
 };
@@ -156,7 +156,7 @@ function LeadCard({ lead, onDelete, deleting, deleteBlocked, partners, assignmen
   return (
     <article className={`lead-card tone-${stageTone(lead)}`}>
       <header className="lead-card-head">
-        <span className={`lead-kind kind-${lead.kind}`}>{leadKindLabels[lead.kind] || "Заявка"}</span>
+        <span className={`lead-kind kind-${lead.kind}`}>{lead.availabilityPaused ? "Приём приостановлен · Китай" : leadKindLabels[lead.kind] || "Заявка"}</span>
         <div className="lead-card-actions">
           <time dateTime={lead.createdAt}>{formatLeadDate(lead.createdAt)}{leadDeviceText(lead) && <span className="lead-card-device"> · {leadDeviceText(lead)}</span>}</time>
           {confirmDelete ? (
@@ -193,7 +193,7 @@ function LeadCard({ lead, onDelete, deleting, deleteBlocked, partners, assignmen
           {filters.map(([key, value]) => <span key={key}><b>{filterLabels[key] || key}:</b> {Array.isArray(value) ? value.join(", ") : value}</span>)}
         </div>
       )}
-      <PartnerAssignmentControl lead={lead} partners={partners || []} assignment={assignment} onAssigned={onAssigned} />
+      {!lead.availabilityPaused && <PartnerAssignmentControl lead={lead} partners={partners || []} assignment={assignment} onAssigned={onAssigned} />}
     </article>
   );
 }

@@ -640,7 +640,8 @@ export async function getVisitsBenchmark(rangeValue, { db = pool, now = Date.now
 // на несколько машин и подбор. Для заказа используем постоянный телефон аккаунта.
 export async function getAnalyticsLeadRows(from, to, { db = pool } = {}) {
   const result = await db.query(`SELECT 'draft-' || d.id AS id, NULL AS customer_id,
-      d.contact AS phone, d.created_at, d.calculation->'attribution' AS attribution, 'site' AS origin,
+      d.contact AS phone, d.created_at, d.calculation->'attribution' AS attribution,
+      CASE WHEN d.status='paused_account' THEN 'account' ELSE 'site' END AS origin,
       CASE WHEN d.calculation->>'requestType' = 'catalog_search' THEN 'custom_search' ELSE 'car' END AS kind
     FROM order_drafts d
     WHERE d.created_at >= $1 AND d.created_at < $2 AND ${notStaffContact("d.contact")}
@@ -1132,7 +1133,8 @@ export async function getAnalyticsLeads() {
   ]);
   const drafts = draftsResult.rows.map((row) => ({
     id:`draft-${row.id}`,
-    source:"site",
+    source:row.status === "paused_account" ? "account" : "site",
+    availabilityPaused:row.status === "paused_site" || row.status === "paused_account",
     kind:draftKind(row),
     createdAt:row.created_at,
     car:leadCar(row),

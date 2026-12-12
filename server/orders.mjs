@@ -1,5 +1,7 @@
 import { pool } from "./db.mjs";
 import { getSessionAccount } from "./auth.mjs";
+import { pausedSources } from "../src/availability-policy.js";
+import { savePausedAvailability } from "./availability-pause.mjs";
 import { notifyLead } from "./lead-notify.mjs";
 import { deviceKindFromHeaders, devicePlatformFromHeaders } from "./analytics.mjs";
 import { normalizeLeadAttribution } from "../src/lead-attribution.js";
@@ -8,7 +10,7 @@ const orderSelect = `SELECT o.id,o.listing_id,o.availability_status,o.availabili
   o.contact_name,o.contact_phone,o.contact_methods,o.contact_saved_at,o.contact_consent_at,
   o.inspection_status,o.contract_status,o.payment_status,
   o.contract_confirmed_at,o.invoice_requested_at,o.created_at,o.updated_at,
-  l.title,l.estimated_total_usd,l.mileage_km,l.city,
+  l.source,l.title,l.estimated_total_usd,l.mileage_km,l.city,
   v.brand,v.model,v.model_year,v.powertrain,v.drivetrain,v.battery_kwh,v.electric_range_km,
   (SELECT m.url FROM listing_media m WHERE m.listing_id=o.listing_id ORDER BY m.position LIMIT 1) AS image
   FROM customer_orders o
@@ -26,6 +28,7 @@ export function rowToCustomerOrder(row) {
     orderNumber:orderNumber(row),
     listingId:row.listing_id,
     availabilityStatus:row.availability_status,
+    availabilityPaused:row.availability_status === "decision" && pausedSources.includes(row.source),
     availabilityComment:row.availability_comment || "",
     availabilityRequestedAt:row.availability_requested_at,
     availabilityConfirmedAt:row.availability_confirmed_at,
@@ -71,9 +74,22 @@ export async function listCustomerOrders(request) {
   return { orders:result.rows.map(rowToCustomerOrder) };
 }
 
+async function pausedAccountRequest(request, account, listingId, attribution, comment = "", order = {}) {
+  const saved = await savePausedAvailability(pool, {
+    listingId, account:true, name:order.contact_name || account.name, contact:order.contact_phone || account.phone,
+    calculation:{
+      requestType:"availability_check", preferences:comment, contactMethods:order.contact_methods || ["phone"],
+      device:deviceKindFromHeaders(request.headers) || null, platform:devicePlatformFromHeaders(request.headers) || null,
+      attribution:normalizeLeadAttribution(attribution),
+    },
+  });
+  return Boolean(saved);
+}
+
 export async function createCustomerOrder(request, listingId, attribution = null) {
   const account = await getSessionAccount(request);
   if (!account) return { error:"unauthorized" };
+  if (await pausedAccountRequest(request, account, listingId, attribution)) return { availabilityPaused:true };
   const listing = await pool.query("SELECT 1 FROM catalog_listings WHERE id=$1 AND status='active'", [listingId]);
   if (!listing.rowCount) return { error:"listing_not_found" };
   // Устройство заявки — для раздела «Заявки»; у уже заведённой машины не меняем.
@@ -105,6 +121,7 @@ export async function claimGuestAvailabilityLeads(customerId, phone) {
         FROM order_drafts d
         JOIN catalog_listings l ON l.id=d.listing_id
         WHERE d.calculation->>'requestType'='availability_check'
+          AND d.status NOT IN ('paused_site','paused_account')
           AND regexp_replace(d.contact,'\\D','','g')=$2
           AND d.created_at > now() - ($3 * interval '1 day')
       ), latest AS (
@@ -170,6 +187,12 @@ export async function updateCustomerOrder(request, orderId, action, values = {})
   if (action === "request_availability_check") {
     const comment = String(values.comment || "").trim();
     if (comment.length > 600) return { error:"invalid_availability_comment" };
+    const { rows:[pending] } = await pool.query(
+      `SELECT listing_id, contact_name, contact_phone, contact_methods FROM customer_orders
+       WHERE id=$1 AND customer_id=$2 AND availability_status='decision'`, [orderId,account.id]);
+    if (pending && await pausedAccountRequest(request, account, pending.listing_id, values.attribution, comment, pending)) {
+      return { availabilityPaused:true };
+    }
     const result = await pool.query(
       `UPDATE customer_orders
         SET availability_status='requested',availability_comment=$3,availability_requested_at=now(),lead_attribution=coalesce($4,lead_attribution),updated_at=now()

@@ -53,6 +53,7 @@ import { CALC_CURRENCIES, CALC_KINDS, TOOL_PAGES, calcShareSearch, calcStateFrom
 import { loadToolPageTexts, loadedToolPageTexts } from "./tool-page-text-load.js";
 import { REBUILT_HINT, aggregateComparisonPrices, bestComparisonYear, collapseSameModelCards, comparisonCatalogHref, comparisonOwnPrices, hasEnoughComparisonSample, hasEnoughMarketSample, hasRebuiltHint } from "./market-compare.js";
 import { BRAND_POWERTRAINS, CHINA_BRANDS, CHINA_MADE_FOREIGN } from "./china-brands.js";
+import { availabilityResult, chinaPauseTitle, chinaPauseText, pausedOrigins } from "./availability-policy.js";
 import { ACTIVE_ORIGINS, countryName, fromPhrase, inPhrase, originOf, siteCountriesGenitive, siteFromPhrase } from "./origin.js";
 import { BRAND_PRICE_SEGMENTS, brandMatchesPriceSegment } from "./brand-directory-filters.js";
 import { RANGE_CHEMISTRY, RANGE_CYCLES, RANGE_MODES, rangeShareSearch, rangeStateFromSearch, rangeTable, realRange } from "./range-estimate.js";
@@ -4043,10 +4044,10 @@ function ChineseNameMark({ car }) {
   );
 }
 
-// Что делает кнопка «Узнать точную цену и наличие» в карточке: раньше она молча уводила
-// в кабинет, и человек попадал неизвестно куда. Теперь запрос уходит с самой страницы,
-// а окно подтверждает, что заявка принята, и показывает компанию-импортёра.
-function AvailabilityRequestModal({ car, onClose, preview = false, russianPhone = false }) {
+function AvailabilityRequestModal({ status, onClose }) {
+  const preview = status === "preview";
+  const russianPhone = status === "russian-phone";
+  const paused = status === "china-paused";
   useEffect(() => {
     const closeOnEscape = (event) => {
       if (event.key === "Escape") onClose();
@@ -4058,21 +4059,13 @@ function AvailabilityRequestModal({ car, onClose, preview = false, russianPhone 
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <section className="lead-modal order-removal-modal confirm-modal availability-paused-modal social-unavailable-modal availability-request-modal" role="dialog" aria-modal="true" aria-labelledby="availability-request-title" aria-describedby="availability-request-description">
         <button className="modal-close" type="button" onClick={onClose} aria-label="Закрыть"><X size={22} /></button>
-        {!russianPhone && <Illustration className="availability-request-icon" src="/illustrations/catalog-service-shield.png" width="80" height="80" alt="" aria-hidden="true" />}
-        <h2 id="availability-request-title">{russianPhone ? "Заявки из РФ временно недоступны" : preview ? "Карточка в предпросмотре" : "Заявка принята"}</h2>
+        {!paused && !russianPhone && <Illustration className="availability-request-icon" src="/illustrations/catalog-service-shield.png" width="80" height="80" alt="" aria-hidden="true" />}
+        <h2 id="availability-request-title">{paused ? chinaPauseTitle : russianPhone ? "Заявки из РФ временно недоступны" : preview ? "Карточка в предпросмотре" : "Заявка принята"}</h2>
         <p id="availability-request-description">{preview
           ? "Кнопка показана для проверки интерфейса. Заявки по локальной тестовой карточке не отправляются."
+          : paused ? chinaPauseText
           : russianPhone ? "Мы временно не принимаем заявки на автомобили с российским номером телефона."
             : "Мы передали запрос проверенной компании-импортёру: она уточнит у продавца наличие и цену и свяжется с вами."}</p>
-        {!preview && !russianPhone && carOrigin(car) === "china" && (
-          <div className="availability-request-importer">
-            <img src={appHref("/partners/dasdrive.png")} width="56" height="56" alt="" />
-            <div className="availability-request-importer-info">
-              <strong>Das Drive</strong>
-              <p>Партнёр сервиса, который обработает вашу заявку</p>
-            </div>
-          </div>
-        )}
         <div className="order-removal-actions availability-paused-actions">
           <button className="invert-button" type="button" onClick={onClose} autoFocus>Закрыть</button>
         </div>
@@ -4118,9 +4111,8 @@ function AvailabilityLeadModal({ car, submitLead, onClose, onDone }) {
     if (!phone) return setError(authMessages.invalid_phone);
     setPending(true);
     try {
-      await submitLead(car, { name:values.name.trim(), phone });
-      // Код +7 используется и в Казахстане.
-      onDone(/^7[3489]/.test(phone) ? "russian-phone" : "sent");
+      const result = await submitLead(car, { name:values.name.trim(), phone });
+      onDone(availabilityResult({ phone, paused:result === "china-paused" }));
     } catch (submitError) {
       setError(authMessages[submitError.message] || "Не удалось отправить заявку. Попробуйте ещё раз.");
     } finally {
@@ -4135,7 +4127,9 @@ function AvailabilityLeadModal({ car, submitLead, onClose, onDone }) {
           <h1 id="availability-lead-title">Оставить заявку</h1>
         </div>
         <div ref={fieldsRef} className="availability-lead-fields">
-          <p className="availability-lead-note">Заявку получит компания-импортёр и уточнит все детали.</p>
+          <p className="availability-lead-note">{pausedOrigins.includes(carOrigin(car))
+            ? "Приём заявок временно приостановлен. Данные из формы сохранятся только для учёта спроса."
+            : "Заявку получит компания-импортёр и уточнит все детали."}</p>
           <label className="auth-field"><span>Имя</span><input autoFocus autoComplete="name" value={values.name} onChange={update("name")} placeholder={mobileLayout ? "Имя" : "Например, Алексей"} required /></label>
           <PhoneField value={phoneValue} onChange={setPhoneValue} CountrySelect={SelectField} />
           {error && <div className="auth-error" role="alert">{error}</div>}
@@ -4313,11 +4307,10 @@ function VehicleDetailBody({ car, navigate, favorite, toggleFavorite, breadcrumb
     sendAvailability();
   };
   const sendAvailability = async () => {
-    setAvailabilityStatus("sent");
-    // Не дошло — окно закрываем и ничем больше не пугаем: кнопка карточки остаётся
-    // жёлтой «Узнать точную цену и наличие», а не зелёной «Перейти в заказ», так что
-    // человек видит, что отправить надо ещё раз, и может просто нажать её снова.
-    if (!await sendAvailabilityRequest?.(car)) setAvailabilityStatus("");
+    if (availabilityStatus === "sending") return;
+    setAvailabilityStatus("sending");
+    const result = await sendAvailabilityRequest?.(car);
+    setAvailabilityStatus(result || "");
   };
   const favoriteHint = favorite ? "Удалить из избранного" : "Добавить в избранное";
   const quickInfo = buildVehicleQuickFacts(car);
@@ -4593,7 +4586,7 @@ function VehicleDetailBody({ car, navigate, favorite, toggleFavorite, breadcrumb
           {sold ? (
             <div ref={availabilityCtaRef} className="sold-order-state" role="status">Этот автомобиль продан</div>
           ) : (
-            <button ref={availabilityCtaRef} className={`primary report-order-cta availability-primary-cta${inOrder ? " ordered-cta" : ""}`} onClick={requestAvailability}>
+            <button ref={availabilityCtaRef} className={`primary report-order-cta availability-primary-cta${inOrder ? " ordered-cta" : ""}`} onClick={requestAvailability} disabled={availabilityStatus === "sending"}>
               <span className="availability-primary-title">
                 {inOrder ? (<><CheckCircle size={20} weight="fill" /> Перейти в заказ</>) : "Оставить заявку"}
               </span>
@@ -4602,7 +4595,7 @@ function VehicleDetailBody({ car, navigate, favorite, toggleFavorite, breadcrumb
           <BrandNotice car={car} />
           {floatingCta && !sold && (
             <div className={`detail-floating-availability${floatingCtaHidden ? " is-hidden" : ""}`} aria-hidden={floatingCtaHidden}>
-              <button className={`primary availability-primary-cta${inOrder ? " ordered-cta" : ""}`} type="button" onClick={requestAvailability} tabIndex={floatingCtaHidden ? -1 : 0}>
+              <button className={`primary availability-primary-cta${inOrder ? " ordered-cta" : ""}`} type="button" onClick={requestAvailability} disabled={availabilityStatus === "sending"} tabIndex={floatingCtaHidden ? -1 : 0}>
                 <span className="availability-primary-title">
                   {inOrder ? (<><CheckCircle size={20} weight="fill" /> Перейти в заказ</>) : "Оставить заявку"}
                 </span>
@@ -4616,8 +4609,8 @@ function VehicleDetailBody({ car, navigate, favorite, toggleFavorite, breadcrumb
               onClose={() => setAvailabilityStatus("")}
               onDone={setAvailabilityStatus}
             />
-          ) : availabilityStatus ? (
-            <AvailabilityRequestModal car={car} preview={availabilityStatus === "preview"} russianPhone={availabilityStatus === "russian-phone"} onClose={() => setAvailabilityStatus("")} />
+          ) : availabilityStatus && availabilityStatus !== "sending" ? (
+            <AvailabilityRequestModal status={availabilityStatus} onClose={() => setAvailabilityStatus("")} />
           ) : null}
         </div>
       </div>
@@ -8735,6 +8728,7 @@ function CustomerOrdersPanel({ user, cars, apiMode, favorites, toggleFavorite, a
   const [expandedStage, setExpandedStage] = useState(1);
   const [removalOpen, setRemovalOpen] = useState(false);
   const [removalError, setRemovalError] = useState("");
+  const [pauseNotice, setPauseNotice] = useState(false);
   const [availabilityComment, setAvailabilityComment] = useState("");
   const [selectedOrderId, setSelectedOrderId] = useState("");
   // Машин в заказе может быть несколько: показываем выбранную, по умолчанию свежую.
@@ -8772,7 +8766,8 @@ function CustomerOrdersPanel({ user, cars, apiMode, favorites, toggleFavorite, a
       if (pendingListingId) {
         const car = cars.find((item) => item.id === pendingListingId);
         if (car) {
-          createLocalOrder(user.id, car);
+          if (pausedOrigins.includes(carOrigin(car))) setPauseNotice(true);
+          else createLocalOrder(user.id, car);
           window.localStorage.removeItem(pendingOrderKey);
         }
       }
@@ -8798,6 +8793,7 @@ function CustomerOrdersPanel({ user, cars, apiMode, favorites, toggleFavorite, a
         if (pendingListingId) {
           const createResponse = await fetch("/api/account/orders", { method:"POST", credentials:"same-origin", headers:{ "content-type":"application/json" }, body:JSON.stringify({ listingId:pendingListingId, attribution:leadAttribution() }) });
           if (!createResponse.ok) throw new Error("order_create_failed");
+          if ((await createResponse.json()).availabilityPaused && !cancelled) setPauseNotice(true);
           window.localStorage.removeItem(pendingOrderKey);
         }
         const response = await fetch("/api/account/orders", { cache:"no-store", credentials:"same-origin" });
@@ -8837,11 +8833,19 @@ function CustomerOrdersPanel({ user, cars, apiMode, favorites, toggleFavorite, a
     try {
       let updated;
       if (localMode) {
+        if (action === "request_availability_check" && availabilityPaused) {
+          setPauseNotice(true);
+          return false;
+        }
         updated = updateLocalOrder(user.id, current.id, action, values).order;
       } else {
         const response = await fetch(`/api/account/orders/${current.id}`, { method:"PATCH", credentials:"same-origin", headers:{ "content-type":"application/json" }, body:JSON.stringify({ action, ...values, attribution:action === "request_availability_check" ? leadAttribution() : undefined }) });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "order_update_failed");
+        if (payload.availabilityPaused) {
+          setPauseNotice(true);
+          return false;
+        }
         updated = payload.order;
       }
       if (!updated) throw new Error("order_update_failed");
@@ -8902,8 +8906,10 @@ function CustomerOrdersPanel({ user, cars, apiMode, favorites, toggleFavorite, a
   };
 
   if (loading) return <section className="account-order-loading" aria-live="polite">Загружаем ваш заказ…</section>;
+  const pauseModal = pauseNotice && <AvailabilityRequestModal status="china-paused" onClose={() => setPauseNotice(false)} />;
   if (!order) return (
     <section className="account-panel account-empty">
+      {pauseModal}
       <div className="account-panel-title"><div><span>Мои заказы</span><h2>Начните с подходящего автомобиля</h2></div><ClipboardText size={27} weight="duotone" /></div>
       <p>{error || "Выберите автомобиль в каталоге — после этого здесь появится заявка на проверку объявления."}</p>
       <button className="primary" onClick={() => navigate("/catalog")}>Перейти в каталог <ArrowRight size={18} /></button>
@@ -8912,6 +8918,8 @@ function CustomerOrdersPanel({ user, cars, apiMode, favorites, toggleFavorite, a
 
   const availabilityStatus = order.availabilityStatus || "decision";
   const availabilityRequested = availabilityStatus !== "decision";
+  const availabilityPaused = !availabilityRequested && (order.availabilityPaused
+    || (localMode && pausedOrigins.includes("china") && /^(che168|guazi)-/.test(order.listingId)));
   const availabilityConfirmed = availabilityStatus === "confirmed";
   const inspectionDone = order.inspectionStatus === "skipped";
   const inspectionUnlocked = availabilityConfirmed || order.inspectionStatus !== "decision";
@@ -8944,6 +8952,7 @@ function CustomerOrdersPanel({ user, cars, apiMode, favorites, toggleFavorite, a
   const widestOrderLabel = orderLabels.reduce((longest, label) => (label.length > longest.length ? label : longest), "");
   return (
     <section className="customer-order" aria-label={`Заказ ${order.orderNumber}`}>
+      {pauseModal}
       {orders.length > 1 && (
       <div className="customer-order-picker">
         <SelectField
@@ -8972,18 +8981,18 @@ function CustomerOrdersPanel({ user, cars, apiMode, favorites, toggleFavorite, a
         </div>
       </div>
       <div className="customer-order-stages">
-        <OrderStageRow number={1} title="Проверка объявления" description="Проверенная компания-импортёр уточнит у продавца наличие, цену и готовность к сделке." open fixed done={availabilityRequested}>
+        <OrderStageRow number={1} title="Проверка объявления" description={availabilityPaused ? chinaPauseText : "Проверенная компания-импортёр уточнит у продавца наличие, цену и готовность к сделке."} open fixed done={availabilityRequested}>
           {/* После отправки запроса вёрстка этапа не меняется: поле с комментарием и
               кнопка просто перестают быть активными, а рядом с кнопкой встаёт статус. */}
           <form className="availability-check-form" onSubmit={(event) => { event.preventDefault(); requestAvailabilityCheck(); }}>
-            <div className="availability-check-block">
+            {availabilityPaused ? <p>Данные из формы сохранятся только для учёта спроса.</p> : <div className="availability-check-block">
               <p>Заявку получит проверенная компания-импортёр. Она свяжется с продавцом и подтвердит:</p>
               <ul className="availability-check-list">
                 <li><CheckCircle size={20} weight="fill" /> автомобиль ещё в продаже;</li>
                 <li><CheckCircle size={20} weight="fill" /> цена и комплектация не изменились;</li>
                 <li><CheckCircle size={20} weight="fill" /> продавец готов к осмотру и оформлению сделки.</li>
               </ul>
-            </div>
+            </div>}
             {/* После отправки пустое поле не оставляем: показывать нечего. */}
             {(!availabilityRequested || availabilityComment.trim()) && (
               <label className="availability-comment-field">

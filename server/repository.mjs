@@ -11,6 +11,7 @@ import { pool, withPricingTransaction } from "./db.mjs";
 // для остальных, общие страницы — фразу сайта (см. src/origin.js).
 import { ORIGIN_SOURCES, originForSource, originFromParam } from "../src/origin.js";
 import { koreanListingId } from "../src/listing-id.js";
+import { savePausedAvailability } from "./availability-pause.mjs";
 import { notifyLead } from "./lead-notify.mjs";
 import { estimateMarketOffer } from "../src/markets/estimate-offer.js";
 import { currentRates, estimateKey } from "../src/exchange-rates.js";
@@ -1011,6 +1012,10 @@ export async function getModelFacts() {
 }
 
 export async function createOrderDraft({ listingId, name = null, contact, calculation = {} }) {
+  if (calculation.requestType === "availability_check") {
+    const paused = await savePausedAvailability(pool, { listingId, name, contact, calculation });
+    if (paused) return paused;
+  }
   // Check at submission too: an already open browser tab can outlive a hide/sale.
   const result = await pool.query(`INSERT INTO order_drafts (listing_id, customer_name, contact, calculation)
     SELECT $1,$2,$3,$4 WHERE $1::text IS NULL OR EXISTS (

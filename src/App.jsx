@@ -62,6 +62,7 @@ import { LEGAL_DOCUMENTS } from "./legal-documents.js";
 import { TOOL_PAGES, findToolPage } from "./tool-pages.js";
 
 import { CHINA_BRANDS } from "./china-brands.js";
+import { pausedOrigins } from "./availability-policy.js";
 import { ACTIVE_ORIGINS, countryName, fromPhrase, inPhrase, originForSource, originFromParam, siteCountriesGenitive, siteFromPhrase, siteInPhrase } from "./origin.js";
 import { INFO_PAGES_SEO } from "./info-pages-seo.js";
 
@@ -6870,16 +6871,18 @@ export function App() {
     trackAvailabilityRequest({ listingId:car.id, car });
     try {
       if (backend === "local") {
+        if (pausedOrigins.includes(carOrigin(car))) return "china-paused";
         const created = createLocalOrder(account.id, car);
         const orders = created.order.availabilityStatus === "decision"
           ? updateLocalOrder(account.id, created.order.id, "request_availability_check", { comment:"" }).orders
           : created.orders;
         publishOrderedListings(orders);
-        return true;
+        return "sent";
       }
       const createResponse = await fetch("/api/account/orders", { method:"POST", credentials:"same-origin", headers:{ "content-type":"application/json" }, body:JSON.stringify({ listingId:car.id, attribution:leadAttribution() }) });
       if (!createResponse.ok) return false;
-      const created = await createResponse.json().catch(() => ({}));
+      const created = await createResponse.json();
+      if (created.availabilityPaused) return "china-paused";
       // Заказ по этой машине мог уже существовать — тогда запрос не повторяем.
       if (created.order?.id && created.order.availabilityStatus === "decision") {
         const sent = await fetch(`/api/account/orders/${created.order.id}`, {
@@ -6889,10 +6892,11 @@ export function App() {
           body:JSON.stringify({ action:"request_availability_check", comment:"", attribution:leadAttribution() }),
         });
         if (!sent.ok) return false;
+        if ((await sent.json()).availabilityPaused) return "china-paused";
       }
       const list = await fetch("/api/account/orders", { cache:"no-store", credentials:"same-origin" });
       if (list.ok) publishOrderedListings((await list.json()).orders);
-      return true;
+      return "sent";
     } catch {
       return false;
     }
@@ -7387,7 +7391,7 @@ export function App() {
       const session = await authenticate("register", { name:form.name, phone:form.phone, password:form.password, confirm:form.confirm, consent:true });
       const done = await requestCarAvailability(car, session?.user, session?.backend);
       if (!done) throw new Error("lead_failed");
-      return true;
+      return done;
     }
     trackAvailabilityRequest({ listingId:car.id, car });
     const response = await fetch("/api/order-drafts", {
@@ -7404,7 +7408,7 @@ export function App() {
       }),
     });
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "lead_failed");
-    return true;
+    return (await response.json()).availabilityPaused ? "china-paused" : "sent";
   };
   const availability = { signedIn:Boolean(user), request:requestCarAvailability, submitLead:submitAvailabilityLead };
   const logout = async () => {
