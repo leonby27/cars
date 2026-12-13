@@ -3,7 +3,7 @@ import "../config/load-env.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { pool } from "../server/db.mjs";
-import { confirmHumanVisit, getAnalyticsDashboard, getAnalyticsTrend, getVisitsBenchmark, recordAnalyticsEvent } from "../server/analytics.mjs";
+import { getAnalyticsUpdates, confirmHumanVisit, getAnalyticsDashboard, getAnalyticsTrend, getVisitsBenchmark, recordAnalyticsEvent } from "../server/analytics.mjs";
 
 const client = await pool.connect();
 let queued = Promise.resolve();
@@ -283,6 +283,63 @@ try {
   await client.query("SELECT analytics_reset_events()");
   assert.equal((await client.query("SELECT count(*)::int AS n FROM analytics_pending_events")).rows[0].n, 0);
   assert.equal((await client.query("SELECT count(*)::int AS n FROM analytics_events")).rows[0].n, 0);
+  // Только одинокие входы из массовой серии. События с действием и без
+  // него проверяем вместе до фильтрации, даже на границе суток и среза.
+  const waveNow = Date.parse("2026-12-13T11:54:00Z");
+  const waveOptions = { db, now:waveNow };
+  const waveOrganic = { ...waveOptions, traffic:"without-quota", acquisition:"organic", activity:"actions" };
+  const wavePath = (i) => `/catalog/brand-${i}?body=suv&body=sedan&body=coupe`;
+  const arrival = (i, overrides = {}) => {
+    const { at = "2026-12-13T09:00:00Z", path = wavePath(i), device = "desktop", action = true,
+      visitor = "wave-" + i, ...props } = overrides;
+    return add(visitor, at, path, "page_view", device, action, { entrySource:"direct", platform:"windows", country:"US", ...props });
+  };
+  await arrival("yesterday", { at:"2026-12-12T20:59:59Z", country:"FR" });
+  for (let i=0; i<9; i++) await arrival(i, { country:i % 2 ? "CA" : "US", action:i !== 0 });
+  assert.equal((await getAnalyticsDashboard("today", waveOptions)).summary.visits, 9);
+  await arrival(9);
+  assert.equal((await getAnalyticsDashboard("today", waveOptions)).summary.visits, 10, "двух стран недостаточно");
+  await arrival(10, { country:"FR", at:"2026-12-12T21:00:01Z" });
+  for (const opts of [waveOptions, waveOrganic]) {
+    const dashboard = await getAnalyticsDashboard("today", opts);
+    assert.equal(dashboard.summary.visits, 0);
+    assert.equal(dashboard.summary.page_views, 0);
+    assert.deepEqual(dashboard.visits, []);
+    assert.deepEqual(dashboard.catalogPages, []);
+    assert.equal((await getVisitsBenchmark("today", opts)).visits_previous, 0);
+  }
+  assert.equal((await getAnalyticsDashboard("yesterday", waveOrganic)).summary.visits, 1);
+  // Сохранённые отметки только в изолированной схеме теста.
+  await client.query("CREATE TABLE analytics_seen(section text primary key, seen_at timestamptz)");
+  await client.query("INSERT INTO analytics_seen VALUES ('overview','2026-12-13 08:00Z'),('vehicles','2026-12-13 08:00Z')");
+  const savedQuery = pool.query;
+  try {
+    pool.query = db.query;
+    for (const filters of [{}, { traffic:"without-quota", acquisition:"organic", activity:"actions" }]) {
+      const unread = await getAnalyticsUpdates(filters, { now:waveNow });
+      assert.deepEqual([unread.overview, unread.page_views, unread.vehicles], [0,0,0]);
+    }
+  } finally { pool.query = savedQuery; }
+  const ordinary = [
+    { device:"mobile" }, { platform:"macos" }, { country:"other" }, { acquisition:"paid" },
+    { entrySource:"google.com" }, { entrySource:"internal" },
+    { path:wavePath("ad") + "&yclid=123" }, { path:wavePath("search") + "&ysclid=1" },
+    { path:wavePath("shared") }, { path:wavePath("shared") },
+    { path:"/catalog/brand?body=suv&body=sedan" }, { path:"/catalog/brand?body=suv&body=suv&page=2" },
+    { path:"/catalog/brand/model?body=suv&body=sedan&type=hybrid" },
+  ];
+  for (const [i, props] of ordinary.entries()) await arrival("ordinary-" + i, props);
+  assert.equal((await getAnalyticsDashboard("today", waveOptions)).summary.visits, ordinary.length);
+  assert.equal((await getAnalyticsDashboard("today", { ...waveOrganic, acquisition:"paid" })).summary.visits, 2);
+  await add("wave-1", "2026-12-13T09:01:00Z", "/contacts", "page_view", "mobile", false);
+  const resumed = await getAnalyticsDashboard("today", waveOrganic);
+  assert.equal(resumed.visits.find(row => row.landingPath === wavePath(1)).pageViews, 2);
+  assert.equal(resumed.summary.visits, ordinary.length - 2 + 1);
+  const waveTrend = await getAnalyticsTrend("today", waveOrganic);
+  assert.equal(waveTrend.daily[0].visits, resumed.summary.visits);
+  assert.equal(waveTrend.daily[0].views, resumed.summary.page_views);
+  assert.equal((await client.query("SELECT count(*)::int AS n FROM analytics_events")).rows[0].n, 13 + ordinary.length);
+  console.log("Catalog automation verified: day and wave boundaries, actions, attribution, shared links, continuation, trends, unread counts and intact raw events.");
   console.log("Single-card filter verified: historical visits, pending storage, second view, deduplication, confirmation, expiry, and unaffected traffic.");
   console.log("Source same-time comparison verified: visit starts, Yandex click IDs/referrers, Google referrers, exact Minsk time boundary and traffic/device/activity/acquisition filters.");
   console.log("Activity filter verified: all recorded visits, strict action mode, dwell-only readers, public action scope, complete visits, source/quota/device combinations, graph, benchmark and independent saved leads.");

@@ -22,7 +22,7 @@ test("все существующие статьи о квоте и раздел
   assert.equal(isQuotaLandingPath("/catalog?q=quota"), false);
 });
 
-test("режим из запроса допускает только два значения, общий режим не меняет запросы", async () => {
+test("режим из запроса допускает только два значения, общий режим исключает серии без группировки по каналам", async () => {
   assert.equal(analyticsTrafficKind("without-quota"), "without-quota");
   assert.equal(analyticsTrafficKind("all"), "all");
   assert.equal(analyticsTrafficKind("without-quota'; DROP TABLE analytics_events; --"), "all");
@@ -30,7 +30,8 @@ test("режим из запроса допускает только два зн
   const db = { query:async (...args) => { calls.push(args); return { rows:[] }; } };
   const all = analyticsTrafficSource(db, "all", "true");
   assert.equal(all.db, db);
-  assert.equal(all.events, "analytics_events");
+  assert.match(all.events, /FROM analytics_events[\s\S]*count\(DISTINCT country\)/);
+  assert.doesNotMatch(all.events, /traffic_numbered/);
   const filtered = analyticsTrafficSource(db, "without-quota", "true");
   await filtered.db.query("SELECT * FROM customer_accounts");
   assert.deepEqual(calls, [["SELECT * FROM customer_accounts", undefined]], "запросы без событий не получают лишних параметров и CTE");

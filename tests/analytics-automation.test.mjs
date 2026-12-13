@@ -66,13 +66,16 @@ test("dashboard, trends, benchmarks and unread counts share the reviewed-event e
   finally { pool.query = original; }
   const events = calls.filter((sql) => /FROM (analytics_events|traffic_events)/.test(sql));
   assert.ok(events.length > 15);
-  for (const sql of events) for (const id of REVIEWED_AUTOMATION_EVENT_IDS) assert.ok(sql.includes(id));
+  for (const sql of events) {
+    for (const id of REVIEWED_AUTOMATION_EVENT_IDS) assert.ok(sql.includes(id));
+    assert.match(sql, /FROM unique_links/);
+  }
   const visits = events.find((sql) => sql.includes("AS came_back"));
   assert.match(visits, /first_seen.event_id NOT IN/);
 });
 
 test("analytics filtering does not trigger catalog maintenance at deployment", () => {
-  const plan = deploymentPlan(["src/analytics.js", "src/analytics-bots.js", "src/analytics-interaction.js", "server/analytics-reviewed-automation.mjs", "server/analytics.mjs", "server/handler.mjs"]);
+  const plan = deploymentPlan(["src/analytics.js", "src/analytics-bots.js", "src/analytics-interaction.js", "server/analytics-reviewed-automation.mjs", "server/analytics-catalog-automation.mjs", "server/analytics-traffic.mjs", "server/analytics.mjs", "server/handler.mjs"]);
   assert.equal(plan.reuseCatalog, true);
   assert.equal(plan.reuseFeed, true);
   assert.equal(plan.recalculatePrices, false);

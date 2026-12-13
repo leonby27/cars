@@ -29,7 +29,7 @@ const operationsOnly = new Set([
   // Reports and HTTP dispatch are not imported by catalog preparation.
   'server/partners.mjs', 'scripts/provision-partner.mjs', 'db/migrations/049_partner_portal.sql', 'db/migrations/050_partner_registration_requests.sql', 'db/migrations/051_partner_registration_seen.sql', 'db/migrations/048_lead_attribution.sql',
   'server/handler.mjs', 'server/index.mjs', 'server/analytics.mjs', 'server/analytics-traffic.mjs',
-  'server/analytics-reviewed-automation.mjs',
+  'server/analytics-reviewed-automation.mjs', 'server/analytics-catalog-automation.mjs',
   'server/analytics-lead-people.mjs', 'server/analytics-plan.mjs', 'server/abdrive/analytics.mjs',
   'server/static-page.mjs', 'server/boot-screen.mjs',
   'server/app-render.mjs', 'server/api-replay.mjs', 'server/root-inject.mjs',

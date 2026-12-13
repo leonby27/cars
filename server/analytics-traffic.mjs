@@ -1,3 +1,4 @@
+import { catalogAutomationIds } from "./analytics-catalog-automation.mjs";
 import { QUOTA_LANDING_PATH_PATTERN } from "../src/analytics-quota-pages.js";
 import { analyticsAcquisitionKind, RSYA_TAG_PATTERN, NETWORK_TAG_PATTERN, YANDEX_AD_TAG_PATTERN, PAID_TAG_PATTERN } from "../src/analytics-acquisition.js";
 
@@ -9,7 +10,13 @@ export const analyticsTrafficKind = (value) => value === "without-quota" ? "with
 export function analyticsTrafficSource(db, traffic, publicEvent, { from = "$1::timestamptz", to = "$2::timestamptz", acquisition = "all", force = false } = {}) {
   const channel = analyticsAcquisitionKind(acquisition);
   const withoutQuota = analyticsTrafficKind(traffic) === "without-quota";
-  if (!withoutQuota && channel === "all" && !force) return { events:"analytics_events", db };
+  // У исключённого посетителя ровно одно событие за всю историю. При любом
+  // продолжении оно возвращается вместе с подтверждением действия. Вложенные
+  // проверки первого визита и действий не могут затронуть другого посетителя.
+  const source = `(SELECT * FROM analytics_events
+    WHERE CASE WHEN event_name = 'page_view' AND path LIKE '/catalog%?body=%&body=%'
+      THEN id NOT IN (${catalogAutomationIds(from, to)}) ELSE true END)`;
+  if (!withoutQuota && channel === "all" && !force) return { events:`${source} AS report_events`, db };
   const landingChannel = `coalesce(nullif(traffic_landing_acquisition, ''), CASE
     WHEN traffic_landing_path ~* '${RSYA_TAG_PATTERN}' OR
       (traffic_landing_path ~* '${NETWORK_TAG_PATTERN}' AND traffic_landing_path ~* '${YANDEX_AD_TAG_PATTERN}') THEN 'rsya'
@@ -23,7 +30,7 @@ export function analyticsTrafficSource(db, traffic, publicEvent, { from = "$1::t
     SELECT e.*, (created_at AT TIME ZONE 'Europe/Minsk')::date AS traffic_day,
       created_at - lag(created_at) OVER (PARTITION BY visitor_id ORDER BY created_at, id) AS traffic_gap,
       lag((created_at AT TIME ZONE 'Europe/Minsk')::date) OVER (PARTITION BY visitor_id ORDER BY created_at, id) AS traffic_previous_day
-    FROM analytics_events e
+    FROM ${source} e
     WHERE created_at >= (date_trunc('day', (${from}) AT TIME ZONE 'Europe/Minsk') AT TIME ZONE 'Europe/Minsk')
       AND created_at < ${to} AND ${publicEvent}
   ), traffic_numbered AS (
